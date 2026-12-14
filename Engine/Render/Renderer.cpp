@@ -249,7 +249,8 @@ struct Renderer::Impl {
     bool vsync = true;
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> ctx;
-    ComPtr<IDXGISwapChain1> swap;
+    ComPtr<IDXGISwapChain1> swap;          // 오프스크린이면 비어 있다
+    ComPtr<ID3D11Texture2D> offscreen;     // 오프스크린 백버퍼
     ComPtr<ID3D11Texture2D> msaaColor, depth;
     ComPtr<ID3D11RenderTargetView> msaaRtv, backRtv;
     ComPtr<ID3D11DepthStencilView> dsv;
@@ -289,6 +290,12 @@ struct Renderer::Impl {
             if (FAILED(hr)) return HrError("D3D11CreateDevice", hr);
             ALICE_LOG_WARN("render", "render.device.warp").Msg("하드웨어 장치가 없어 WARP 로 그린다");
         }
+        if (!hwnd) {
+            if (Status s = CreateTargets(); !s) return s;
+            if (Status s = CreatePipelines(); !s) return s;
+            CreateMeshesAndText();
+            return Status::Ok();
+        }
         ComPtr<IDXGIDevice> dxgiDevice;
         device.As(&dxgiDevice);
         ComPtr<IDXGIAdapter> adapter;
@@ -310,7 +317,11 @@ struct Renderer::Impl {
 
         if (Status s = CreateTargets(); !s) return s;
         if (Status s = CreatePipelines(); !s) return s;
+        CreateMeshesAndText();
+        return Status::Ok();
+    }
 
+    void CreateMeshesAndText() {
         meshes["cube"] = Upload(MakeCube());
         meshes["plane"] = Upload(MakePlane());
         meshes["sphere"] = Upload(MakeSphere());
@@ -318,15 +329,36 @@ struct Renderer::Impl {
         meshes["cone"] = Upload(MakeCylinder(0.0f));
 
         textDc = CreateCompatibleDC(nullptr);
-        return Status::Ok();
+    }
+
+    ComPtr<ID3D11Texture2D> BackBuffer() {
+        if (!swap) return offscreen;
+        ComPtr<ID3D11Texture2D> back;
+        swap->GetBuffer(0, IID_PPV_ARGS(&back));
+        return back;
     }
 
     Status CreateTargets() {
         backRtv.Reset(); msaaRtv.Reset(); dsv.Reset(); msaaColor.Reset(); depth.Reset();
-        ComPtr<ID3D11Texture2D> back;
-        HRESULT hr = swap->GetBuffer(0, IID_PPV_ARGS(&back));
-        if (FAILED(hr)) return HrError("GetBuffer", hr);
-        device->CreateRenderTargetView(back.Get(), nullptr, &backRtv);
+        HRESULT hr = S_OK;
+        if (!swap) {
+            D3D11_TEXTURE2D_DESC od{};
+            od.Width = static_cast<UINT>(width);
+            od.Height = static_cast<UINT>(height);
+            od.MipLevels = 1;
+            od.ArraySize = 1;
+            od.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+            od.SampleDesc.Count = 1;
+            od.Usage = D3D11_USAGE_DEFAULT;
+            od.BindFlags = D3D11_BIND_RENDER_TARGET;
+            offscreen.Reset();
+            hr = device->CreateTexture2D(&od, nullptr, &offscreen);
+            if (FAILED(hr)) return HrError("오프스크린 백버퍼", hr);
+        }
+        ComPtr<ID3D11Texture2D> back = BackBuffer();
+        if (!back) return HrError("GetBuffer", E_FAIL);
+        hr = device->CreateRenderTargetView(back.Get(), nullptr, &backRtv);
+        if (FAILED(hr)) return HrError("백버퍼 RTV", hr);
 
         D3D11_TEXTURE2D_DESC td{};
         td.Width = static_cast<UINT>(width);
@@ -588,8 +620,7 @@ struct Renderer::Impl {
         }
 
         // 해상 후 백버퍼에 글자를 얹는다.
-        ComPtr<ID3D11Texture2D> back;
-        swap->GetBuffer(0, IID_PPV_ARGS(&back));
+        ComPtr<ID3D11Texture2D> back = BackBuffer();
         ctx->ResolveSubresource(back.Get(), 0, msaaColor.Get(), 0, DXGI_FORMAT_B8G8R8A8_UNORM);
         ctx->OMSetRenderTargets(1, backRtv.GetAddressOf(), nullptr);
         ctx->OMSetDepthStencilState(depthOff.Get(), 0);
@@ -624,8 +655,7 @@ struct Renderer::Impl {
     }
 
     Status Screenshot(const std::string& path) {
-        ComPtr<ID3D11Texture2D> back;
-        swap->GetBuffer(0, IID_PPV_ARGS(&back));
+        ComPtr<ID3D11Texture2D> back = BackBuffer();
         D3D11_TEXTURE2D_DESC td;
         back->GetDesc(&td);
         td.Usage = D3D11_USAGE_STAGING;
@@ -698,14 +728,16 @@ void Renderer::Resize(int width, int height) {
     m_impl->dsv.Reset();
     m_impl->msaaColor.Reset();
     m_impl->depth.Reset();
-    m_impl->swap->ResizeBuffers(0, static_cast<UINT>(width), static_cast<UINT>(height), DXGI_FORMAT_UNKNOWN, 0);
+    if (m_impl->swap) m_impl->swap->ResizeBuffers(0, static_cast<UINT>(width), static_cast<UINT>(height), DXGI_FORMAT_UNKNOWN, 0);
     if (Status s = m_impl->CreateTargets(); !s) {
         ALICE_LOG_ERROR("render", "render.resize.failed").Msg(s.Error().message);
     }
 }
 
 void Renderer::Draw(const play::Frame& frame) { m_impl->Draw(frame); }
-void Renderer::Present() { m_impl->swap->Present(m_impl->vsync ? 1 : 0, 0); }
+void Renderer::Present() {
+    if (m_impl->swap) m_impl->swap->Present(m_impl->vsync ? 1 : 0, 0);
+}
 Status Renderer::SaveScreenshot(const std::string& path) { return m_impl->Screenshot(path); }
 const RendererStats& Renderer::Stats() const { return m_impl->stats; }
 

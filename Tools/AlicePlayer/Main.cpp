@@ -175,9 +175,11 @@ std::set<std::string> HeldActions(const play::Game& game) {
     return held;
 }
 
+bool g_headless = false;   // --shot: 창도 대화상자도 없다. 데스크톱 없는 세션(SSH·CI)에서 멈추지 않게.
+
 int Fail(const std::string& message) {
     std::fprintf(stderr, "%s\n", message.c_str());
-    if (!GetConsoleWindow()) MessageBoxW(nullptr, Widen(message).c_str(), L"AlicePlayer", MB_ICONERROR);
+    if (!g_headless && !GetConsoleWindow()) MessageBoxW(nullptr, Widen(message).c_str(), L"AlicePlayer", MB_ICONERROR);
     return 1;
 }
 
@@ -187,6 +189,7 @@ int main() {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     SetConsoleOutputCP(CP_UTF8);
     Options opt = ParseOptions();
+    g_headless = !opt.shot.empty();
     if (opt.game.empty()) {
         return Fail("게임 폴더를 주십시오. 예) AlicePlayer.exe Games/PuddingBrake\n"
                     "Games/<게임>/Play.bat 을 더블클릭해도 됩니다.");
@@ -196,15 +199,26 @@ int main() {
     std::unique_ptr<play::Game> game = play::Game::Load(opt.game, diags);
     if (!game) return Fail("게임을 불러오지 못했습니다:\n\n" + diags.ToPretty());
 
-    const bool shotMode = !opt.shot.empty();
-    if (shotMode && (!opt.replay.empty() || !opt.until.empty())) {
-        play::ReplayResult r = play::RunReplay(*game, opt.replay, opt.until);
-        if (!r.ok) return Fail("리플레이 실패: " + r.error);
-    }
-
     const math::Vec2i size = game->WindowSize();
     const int w = opt.width ? opt.width : size.x;
     const int h = opt.height ? opt.height : size.y;
+
+    if (!opt.shot.empty()) {
+        // 리플레이를 즉시 계산하고, 창 없이 텍스처에 한 장 그려 PNG 로 남긴다.
+        if (!opt.replay.empty() || !opt.until.empty()) {
+            play::ReplayResult rr = play::RunReplay(*game, opt.replay, opt.until);
+            if (!rr.ok) return Fail("리플레이 실패: " + rr.error);
+        }
+        auto off = render::Renderer::Create(nullptr, w, h, false);
+        if (!off) return Fail(off.Error().message + "\n" + off.Error().hint);
+        play::Frame shotFrame;
+        game->BuildFrame(shotFrame);
+        off.Value()->Draw(shotFrame);
+        if (Status s = off.Value()->SaveScreenshot(opt.shot); !s) return Fail(s.Error().message);
+        std::printf("screenshot: %s (tick %llu)\n", opt.shot.c_str(),
+                    static_cast<unsigned long long>(game->TickCount()));
+        return 0;
+    }
 
     WNDCLASSEXW wc{sizeof(wc)};
     wc.style = CS_HREDRAW | CS_VREDRAW;
@@ -220,7 +234,7 @@ int main() {
     g_win.hwnd = CreateWindowExW(0, wc.lpszClassName, title.c_str(), style, CW_USEDEFAULT, CW_USEDEFAULT,
                                  rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, wc.hInstance, nullptr);
     if (!g_win.hwnd) return Fail("창을 만들지 못했습니다");
-    ShowWindow(g_win.hwnd, shotMode ? SW_SHOWNOACTIVATE : SW_SHOW);
+    ShowWindow(g_win.hwnd, SW_SHOW);
     RECT client;
     GetClientRect(g_win.hwnd, &client);
     g_win.width = client.right;
@@ -232,16 +246,6 @@ int main() {
     g_win.resized = false;
 
     play::Frame frame;
-    if (shotMode) {
-        game->BuildFrame(frame);
-        r.Draw(frame);
-        // 플립 스왑체인은 Present 뒤 백버퍼 내용을 버린다 — 그 전에 저장한다.
-        if (Status s = r.SaveScreenshot(opt.shot); !s) return Fail(s.Error().message);
-        r.Present();
-        std::printf("screenshot: %s\n", opt.shot.c_str());
-        DestroyWindow(g_win.hwnd);
-        return 0;
-    }
 
     audio::SynthAudio audio;
     audio.SetMuted(opt.mute);

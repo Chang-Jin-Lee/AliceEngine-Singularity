@@ -29,6 +29,8 @@ public:
     ~Renderer();
 
     /// hwnd 는 HWND. 헤더에 windows.h 를 끌어오지 않으려고 void* 로 받는다.
+    /// hwnd 가 nullptr 이면 창 없이 텍스처에 그린다(오프스크린). 데스크톱이 없는 세션
+    /// (SSH·서비스·CI)에서도 스크린샷 QA 가 되게 하려는 것이다. 그때 Present 는 아무것도 안 한다.
     static Result<std::unique_ptr<Renderer>> Create(void* hwnd, int width, int height, bool vsync);
 
     void Resize(int width, int height);
