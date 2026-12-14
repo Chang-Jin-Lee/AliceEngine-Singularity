@@ -45,6 +45,12 @@
       "summary": "현재 애니메이션 상태 이름"
     },
     {
+      "name": "app.focused",
+      "kind": "property",
+      "type": "bool",
+      "summary": "게임 창이 입력 초점을 가졌는지. 예) not app.focused and state == \"play\" 이면 일시정지"
+    },
+    {
       "name": "input.axis",
       "kind": "function",
       "type": "float",
@@ -227,6 +233,20 @@
       "kind": "property",
       "type": "float",
       "summary": "수직 속도(m/s). 낙하 판정에 쓴다"
+    },
+    {
+      "name": "repeat.get",
+      "kind": "function",
+      "type": "any",
+      "summary": "repeat 로 펼친 액터의 행에서 열 값을 읽는다. repeat.get(\"열\") = table.get(표, repeat.index, \"열\")",
+      "minArgs": 1,
+      "maxArgs": 1
+    },
+    {
+      "name": "repeat.index",
+      "kind": "property",
+      "type": "int",
+      "summary": "repeat 로 펼친 액터가 표의 몇째 행인지(0부터)"
     },
     {
       "name": "scene.name",

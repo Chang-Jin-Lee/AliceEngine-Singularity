@@ -6,6 +6,7 @@
 | 게임 | 켜기 | 한 줄 | 원본 |
 |---|---|---|---|
 | [PUDDING BRAKE!](PuddingBrake/README.md) | `PuddingBrake/Play.bat` | 버튼 하나로 푸딩 카트를 몰아 접시 칸에 세운다 | MiniGameMatome/PuddingBrake (Unity) |
+| [HUSH HONK!](HushHonk/README.md) | `HushHonk/Play.bat` | 경적이 박자선에 닿을 때 누르고, 잠든 고양이가 오면 멈추는 16박 리듬 | MiniGameMatome/HushHonk (Unity) |
 
 ## 켜는 법
 

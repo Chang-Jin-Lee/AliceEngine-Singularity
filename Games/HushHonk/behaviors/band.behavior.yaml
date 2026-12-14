@@ -1,0 +1,187 @@
+# HUSH HONK! 첫 곡(낮잠 옆 관악대)의 규칙 전부.
+# 원본 사양: MiniGameMatome/HushHonk/DESIGN.md '판정과 점수', '첫 곡', '구현 인계'.
+
+# 시계: 시작 확정 틱이 0ms. 그 뒤 일시정지가 아닌 틱마다 songTick 이 1 오른다.
+# project.yaml 의 200Hz 에서 한 틱 = 5ms 라 65/140/250ms 경계가 틱에 정확히 떨어진다.
+# 시각은 틱 수에서 바로 계산한다(누적 덧셈이 아니라서 오차가 쌓이지 않는다).
+# 슬롯: 박마다 하나. 중심 전 250ms 포함, 중심 후 250ms 제외. 슬롯 밖 경적은 무시한다.
+# 경계 시각(중심+250ms)의 입력은 앞 슬롯을 닫은 뒤 새 슬롯에 넣는다.
+schema: alice/behavior/1
+name: NapBand
+variables:
+  state: title  # title | play | result
+  paused: false
+  songTick: 0  # 시작 확정 후 흐른 틱(일시정지 중에는 멈춘다)
+  cur: 0  # 아직 닫히지 않은 첫 슬롯(0..16)
+  judged: false  # cur 슬롯을 이미 판정했는지 — 한 슬롯에 한 번만
+  perfects: 0
+  nears: 0
+  offs: 0
+  misses: 0
+  hushes: 0
+  wakes: 0
+  score: 0
+  lastJudge: ""  # perfect | near | off | miss | hush | wake
+  lastJudgeMs: -9999  # 마지막 판정 시각(곡 ms) — 반응 연출용
+  lastJudgeSlot: -1
+  lastHonkMs: -9999  # 마지막으로 경적을 누른 시각 — 연주자 연출용
+  firstWakeMs: -1
+tables:
+  # 곡 데이터: 고유 ID, 메달 기준, 경적 수(골드 = 성공 16 + 경적 전부 정박), 끝 시각.
+  songs:
+    - id: nap-band
+      title: 낮잠 옆 관악대
+      bronze: 12
+      silver: 16
+      horns: 10
+  # 박 중심(정수 ms)과 큐. honk = 울리기, rest = 쉬기(잠든 고양이). 간격은 500ms 이상(테스트가 확인).
+  chart:
+    - { ms: 1000, cue: honk }
+    - { ms: 1500, cue: honk }
+    - { ms: 2000, cue: rest }
+    - { ms: 2500, cue: honk }
+    - { ms: 3000, cue: honk }
+    - { ms: 3500, cue: rest }
+    - { ms: 4000, cue: honk }
+    - { ms: 4500, cue: rest }
+    - { ms: 5000, cue: honk }
+    - { ms: 5500, cue: honk }
+    - { ms: 6000, cue: rest }
+    - { ms: 6500, cue: rest }
+    - { ms: 7000, cue: honk }
+    - { ms: 7500, cue: rest }
+    - { ms: 8000, cue: honk }
+    - { ms: 8500, cue: honk }
+derive:
+  dt: time.delta
+  running: state == "play" and not paused
+  n: table.count("chart")
+  songMs: songTick * dt * 1000  # 지금까지 처리한 곡 시각(화면용)
+  nowMs: math.round((songTick + 1) * dt * 1000)  # 이번 틱의 곡 시각(판정용)
+  # ── 앞 슬롯 닫기: 중심 + 250ms 가 되면 닫는다 ──
+  curRow: math.min(cur, n - 1)
+  curMs: table.get("chart", curRow, "ms")
+  curCue: table.get("chart", curRow, "cue")
+  closing: running and cur < n and nowMs >= curMs + 250
+  closeJudge: math.select(closing and not judged, math.select(curCue == "rest", "hush", "miss"), "")
+  # ── 이번 틱의 입력이 들어갈 슬롯 ──
+  slot: cur + math.select(closing, 1, 0)
+  slotRow: math.min(slot, n - 1)
+  slotMs: table.get("chart", slotRow, "ms")
+  slotCue: table.get("chart", slotRow, "cue")
+  slotOpen: slot < n and nowMs >= slotMs - 250 and nowMs < slotMs + 250
+  slotJudged: judged and not closing
+  # 모든 경적 버튼을 뗀 상태에서 누른 순간만. 길게 누르기·키 반복은 input.pressed 가 거른다.
+  press: running and input.pressed("Honk")
+  hit: press and slotOpen and not slotJudged
+  err: nowMs - slotMs  # 음수 = 이르다
+  pressJudge: math.select(not hit, "", math.select(slotCue == "rest", "wake", math.select(math.abs(err) <= 65, "perfect", math.select(math.abs(err) <= 140, "near", "off"))))
+  # 정박 100 · 근접 60 · 쉿 40 · 나머지 0. 한 틱에 '앞 슬롯 놓침'과 '새 슬롯 누름'이 함께 올 수 있다.
+  gain: math.select(pressJudge == "perfect", 100, math.select(pressJudge == "near", 60, 0)) + math.select(closeJudge == "hush", 40, 0)
+  judge: math.select(pressJudge != "", pressJudge, closeJudge)
+  beat: running and cur < n and nowMs == curMs  # 박 중심 — 박자음
+  # ── 결과 ──
+  success: perfects + nears + hushes
+  bronze: table.get("songs", 0, "bronze")
+  silver: table.get("songs", 0, "silver")
+  medal: math.select(success >= silver and perfects >= table.get("songs", 0, "horns"), "gold", math.select(success >= silver, "silver", math.select(success >= bronze, "bronze", "")))
+  # ── 화면용 ──
+  react: songMs - lastJudgeMs  # 마지막 판정 뒤 흐른 ms. 반응 연출은 380ms 안에 끝난다
+  reacting: react >= 0 and react < 380
+  catJump: math.select(lastJudge == "wake" and reacting, math.sin(math.pi * react / 380) * 1.1, 0)
+  tailWag: math.select(lastJudge == "hush" and reacting, math.sin(react / 380 * math.pi * 2) * 35, 0)
+  bandHides: lastJudge == "wake" and reacting
+  honkAge: songMs - lastHonkMs
+  beatNo: math.min(cur + 1, n)
+  judgeText: math.select(lastJudge == "perfect", "정박!", math.select(lastJudge == "near", "근접", math.select(lastJudge == "off", "엇박", math.select(lastJudge == "miss", "놓침", math.select(lastJudge == "wake", "깼다!", math.select(lastJudge == "hush", "쉿", ""))))))
+  judgeColor: math.select(lastJudge == "perfect", "#e8a317", math.select(lastJudge == "near", "#4a8fd8", math.select(lastJudge == "wake", "#d8323c", math.select(lastJudge == "hush", "#5a9a6a", "#6a6a7a"))))
+  medalText: math.select(medal == "gold", "골드 메달!", math.select(medal == "silver", "실버 메달", math.select(medal == "bronze", "브론즈 메달", "클리어 기준 미달")))
+rules:
+  # ── 시작 / 다시 하기: 새 곡 시계는 그 틱에 0 이다 ──
+  - when: input.pressed("Start") and (state == "title" or state == "result")
+    do:
+      - var.set: { name: state, value: play }
+      - var.set: { name: paused, value: false }
+      - var.set: { name: songTick, value: 0 }
+      - var.set: { name: cur, value: 0 }
+      - var.set: { name: judged, value: false }
+      - var.set: { name: perfects, value: 0 }
+      - var.set: { name: nears, value: 0 }
+      - var.set: { name: offs, value: 0 }
+      - var.set: { name: misses, value: 0 }
+      - var.set: { name: hushes, value: 0 }
+      - var.set: { name: wakes, value: 0 }
+      - var.set: { name: score, value: 0 }
+      - var.set: { name: lastJudge, value: "" }
+      - var.set: { name: lastJudgeMs, value: -9999 }
+      - var.set: { name: lastJudgeSlot, value: -1 }
+      - var.set: { name: lastHonkMs, value: -9999 }
+      - var.set: { name: firstWakeMs, value: -1 }
+      - audio.play: { sound: sounds/start.sound.yaml }
+  # ── 일시정지: Esc 로 켜고 끈다. 창 초점을 잃으면 저절로 멈춘다(돌아오면 Esc 로 계속) ──
+  - when: input.pressed("Pause") and state == "play"
+    do:
+      - var.compute: { name: paused, expr: not paused }
+  - when: state == "play" and not paused and not app.focused
+    do:
+      - var.set: { name: paused, value: true }
+  # ── 곡 시계 한 틱 + 판정 ──
+  - when: running
+    do:
+      - var.add: { name: songTick, amount: 1 }
+      - var.compute: { name: cur, expr: slot }
+      - var.compute: { name: judged, expr: hit or slotJudged }
+      - var.compute:
+          name: perfects
+          expr: perfects + math.select(pressJudge == "perfect", 1, 0)
+      - var.compute:
+          name: nears
+          expr: nears + math.select(pressJudge == "near", 1, 0)
+      - var.compute:
+          name: offs
+          expr: offs + math.select(pressJudge == "off", 1, 0)
+      - var.compute:
+          name: wakes
+          expr: wakes + math.select(pressJudge == "wake", 1, 0)
+      - var.compute:
+          name: misses
+          expr: misses + math.select(closeJudge == "miss", 1, 0)
+      - var.compute:
+          name: hushes
+          expr: hushes + math.select(closeJudge == "hush", 1, 0)
+      - var.compute: { name: score, expr: score + gain }
+  - when: running and judge != ""
+    do:
+      - var.compute: { name: lastJudge, expr: judge }
+      - var.compute: { name: lastJudgeMs, expr: nowMs }
+      - var.compute:
+          name: lastJudgeSlot
+          expr: math.select(pressJudge != "", slot, cur)
+  - when: running and pressJudge == "wake" and firstWakeMs < 0
+    do:
+      - var.compute: { name: firstWakeMs, expr: nowMs }
+      - log.write:
+          event: gameplay.cat.woke
+          message: 고양이가 깼다
+  # ── 소리 (판정은 소리와 무관하다) ──
+  - when: press
+    do:
+      - var.compute: { name: lastHonkMs, expr: nowMs }
+      - audio.play: { sound: sounds/honk.sound.yaml }
+  - when: beat
+    do:
+      - audio.play: { sound: sounds/tick.sound.yaml }
+  - when: running and pressJudge == "perfect"
+    do:
+      - audio.play: { sound: sounds/perfect.sound.yaml }
+  - when: running and pressJudge == "wake"
+    do:
+      - audio.play: { sound: sounds/wake.sound.yaml }
+  - when: running and closeJudge == "hush"
+    do:
+      - audio.play: { sound: sounds/hush.sound.yaml }
+  # ── 끝: 8.75초에 마지막 슬롯을 닫고 결과로 ──
+  - when: running and slot >= n
+    do:
+      - var.set: { name: state, value: result }
+      - log.write: { event: gameplay.song.finished, message: 곡 끝 }

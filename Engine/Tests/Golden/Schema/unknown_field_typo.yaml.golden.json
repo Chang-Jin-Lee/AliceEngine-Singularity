@@ -8,7 +8,7 @@
       "column": 12,
       "path": "transfrom",
       "message": "'transfrom' 은(는) Actor 에 없는 필드다",
-      "hint": "'transform' 을(를) 뜻했는가? 쓸 수 있는 필드: schema, name, tags, active, transform, components, behaviors, children",
+      "hint": "'transform' 을(를) 뜻했는가? 쓸 수 있는 필드: schema, name, tags, active, transform, components, behaviors, children, repeat",
       "suggestion": "transform"
     }
   ]

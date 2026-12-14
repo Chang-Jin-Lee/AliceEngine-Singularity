@@ -1,0 +1,16 @@
+# HUSH HONK! (쉿, 빵빵!) — MiniGameMatome/HushHonk/DESIGN.md 를 이 엔진으로 옮긴 것.
+# 게임 로직 전부가 behaviors/band.behavior.yaml 에 있다. C++ 코드는 없다.
+# 고정 스텝 200Hz: 한 틱 = 5ms. 판정 경계(65/140/250ms)가 틱에 정확히 떨어진다.
+schema: alice/project/1
+name: HushHonk
+version: 0.1.0
+startScene: scenes/nap.scene.yaml
+contentRoot: .
+simulation: { tickRate: 200 }
+renderer:
+  backend: auto
+  vsync: true
+  targetFrameRate: 60
+  resolution: [1600, 900]
+platforms:
+  - windows

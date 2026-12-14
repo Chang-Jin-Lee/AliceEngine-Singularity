@@ -105,6 +105,10 @@ public:
     /// 고정 스텝 하나. held = 지금 눌려 있는 행동 이름들.
     void Tick(const std::set<std::string>& held);
 
+    /// 창이 입력 초점을 가졌는지. 식에서 app.focused 로 읽는다(초점을 잃으면 일시정지하는 규칙용).
+    /// 헤드리스·리플레이는 부르지 않으므로 항상 참이다.
+    void SetFocused(bool focused);
+
     /// 화면 비율에 맞춰 현재 상태의 프레임을 만든다. 상태를 바꾸지 않는다.
     void BuildFrame(Frame& out) const;
 

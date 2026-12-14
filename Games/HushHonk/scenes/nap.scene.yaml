@@ -1,0 +1,495 @@
+# 낮잠 옆 관악대 — 화면 구성.
+# 상태는 전부 behaviors/band.behavior.yaml 에 있고, 여기서는 bind 로 화면에 잇기만 한다.
+# 좌표: 큐는 오른쪽(+X)에서 와서 박자선(X = -3)에 닿는다. 0.6초에 6m — 박 중심 0.6초 전에 나타난다.
+schema: alice/scene/1
+name: NapBand
+environment: { ambientColor: "#77707f", ambientIntensity: 1.0 }
+actors:
+  - name: Director
+    behaviors:
+      - behaviors/band.behavior.yaml
+  - name: Sun
+    transform: { rotation: [50, -25, 0] }
+    components:
+      light: { type: directional, color: "#fff4e0", intensity: 1.1 }
+  - name: Camera
+    transform: { position: [0.5, 1.7, -10] }
+    components:
+      camera:
+        fieldOfView: 38
+        nearClip: 0.1
+        farClip: 100
+        priority: 10
+        clearColor: "#f4e4cf"
+        target: [0.5, 1.6, 0]
+  # ── 무대 ──
+  - name: Floor
+    transform: { position: [0.5, 0, 1.5], scale: [30, 1, 8] }
+    components:
+      primitive: { shape: plane, color: "#e9d3b6" }
+  - name: BackWall
+    transform: { position: [0.5, 3, 3], scale: [30, 6, 0.2] }
+    components:
+      primitive: { shape: cube, color: "#f7ead8" }
+  # ── 큐 트랙과 박자선 ──
+  - name: Lane
+    transform: { position: [1.6, 3.3, 0.25], scale: [9.6, 1.1, 0.05] }
+    components:
+      primitive: { shape: cube, color: "#fbf3e6" }
+      bind: { visible: state != "result" }
+  - name: BeatLine
+    transform: { position: [-3, 3.3, 0.0], scale: [0.16, 1.5, 0.12] }
+    components:
+      primitive: { shape: cube, color: "#3a3046" }
+      bind:
+        # 박 중심에서 잠깐 굵어진다 — 소리를 꺼도 박자가 보이게
+        scale:
+          - 0.16 + math.select(state == "play" and math.abs(songMs - curMs) < 60, 0.08, 0)
+          - 1.5
+          - 0.12
+        visible: state != "result"
+  # ── 큐: 차트의 행마다 하나 (repeat). 울릴 박은 돌출된 경적, 쉴 박은 평평한 잠든 고양이 + Z ──
+  - name: Cue
+    repeat: chart
+    components:
+      bind:
+        position:
+          - "-3 + (repeat.get(\"ms\") - songMs) / 100"
+          - 3.3
+          - -0.1
+        visible: state == "play" and repeat.get("ms") - songMs <= 600 and songMs - repeat.get("ms") < 250
+    children:
+      - name: Horn
+        components:
+          bind: { visible: repeat.get("cue") == "honk" }
+        children:
+          - name: HornBell
+            transform:
+              position: [0.05, 0, 0]
+              rotation: [0, 0, 90]
+              scale: [0.7, 0.6, 0.7]
+            components:
+              primitive: { shape: cone, color: "#f2b632" }
+              bind:
+                color: math.select(lastJudgeSlot == repeat.index and lastJudge == "miss", "#a8a4ae", "#f2b632")
+          - name: HornBulb
+            transform: { position: [0.42, 0, 0], scale: [0.3, 0.3, 0.3] }
+            components:
+              primitive: { shape: sphere, color: "#e0484f" }
+      - name: Cat
+        components:
+          bind: { visible: repeat.get("cue") == "rest" }
+        children:
+          - name: CatFace
+            transform: { rotation: [90, 0, 0], scale: [0.7, 0.1, 0.7] }
+            components:
+              primitive: { shape: cylinder, color: "#9b8ea6" }
+              bind:
+                color: math.select(lastJudgeSlot == repeat.index and lastJudge == "wake", "#d8323c", "#9b8ea6")
+          - name: CatEarL
+            transform:
+              position: [-0.2, 0.36, 0]
+              scale: [0.2, 0.22, 0.1]
+            components:
+              primitive: { shape: cone, color: "#9b8ea6" }
+          - name: CatEarR
+            transform: { position: [0.2, 0.36, 0], scale: [0.2, 0.22, 0.1] }
+            components:
+              primitive: { shape: cone, color: "#9b8ea6" }
+          - name: CueZTop
+            transform:
+              position: [0.42, 0.62, -0.05]
+              scale: [0.22, 0.045, 0.05]
+            components:
+              primitive: { shape: cube, color: "#3a3046" }
+          - name: CueZMid
+            transform:
+              position: [0.42, 0.52, -0.05]
+              rotation: [0, 0, 45]
+              scale: [0.28, 0.045, 0.05]
+            components:
+              primitive: { shape: cube, color: "#3a3046" }
+          - name: CueZBottom
+            transform:
+              position: [0.42, 0.42, -0.05]
+              scale: [0.22, 0.045, 0.05]
+            components:
+              primitive: { shape: cube, color: "#3a3046" }
+  # ── 정박·근접: 경적 풍선이 박자선 옆에서 짧게 펴진다 ──
+  # 기획서: 0.38초 반응은 박자선과 다음 큐를 가리지 않는다 → 선의 왼쪽(지나간 쪽)에서만 커진다.
+  - name: Balloon
+    transform: { position: [-4.25, 3.3, -0.3] }
+    components:
+      primitive: { shape: sphere, color: "#ffd75e" }
+      bind:
+        scale:
+          - (0.4 + react / 380 * 0.6) * math.select(lastJudge == "perfect", 1, 0.6)
+          - (0.4 + react / 380 * 0.6) * math.select(lastJudge == "perfect", 1, 0.6)
+          - 0.3
+        color: math.select(lastJudge == "perfect", "#ffd75e", "#9cc4ef")
+        visible: state == "play" and reacting and (lastJudge == "perfect" or lastJudge == "near")
+  # ── 잠든 고양이: 깨우면 스프링처럼 튄다. 쉼을 지키면 꼬리가 한 번 흔들린다 ──
+  - name: Cushion
+    transform: { position: [-3.6, 0.08, 0], scale: [2.0, 0.16, 1.4] }
+    components:
+      primitive: { shape: cylinder, color: "#c9a0d6" }
+  - name: SleepyCat
+    components:
+      bind:
+        position:
+          - -3.6
+          - 0.16 + catJump
+          - 0
+    children:
+      - name: CatBody
+        transform: { position: [0, 0.4, 0], scale: [1.1, 0.8, 0.9] }
+        components:
+          primitive: { shape: cylinder, color: "#e3a35f" }
+      - name: CatHead
+        transform: { position: [0, 1.05, -0.05], scale: [0.85, 0.75, 0.75] }
+        components:
+          primitive: { shape: sphere, color: "#e3a35f" }
+      - name: CatEarLeft
+        transform:
+          position: [-0.24, 1.45, -0.05]
+          scale: [0.26, 0.32, 0.18]
+        components:
+          primitive: { shape: cone, color: "#e3a35f" }
+      - name: CatEarRight
+        transform:
+          position: [0.24, 1.45, -0.05]
+          scale: [0.26, 0.32, 0.18]
+        components:
+          primitive: { shape: cone, color: "#e3a35f" }
+      # 눈: 자는 동안은 가는 선, 깨면 동그랗게
+      - name: EyeClosedL
+        transform:
+          position: [-0.17, 1.08, -0.42]
+          scale: [0.16, 0.03, 0.03]
+        components:
+          primitive: { shape: cube, color: "#3a3046" }
+          bind: { visible: not bandHides }
+      - name: EyeClosedR
+        transform:
+          position: [0.17, 1.08, -0.42]
+          scale: [0.16, 0.03, 0.03]
+        components:
+          primitive: { shape: cube, color: "#3a3046" }
+          bind: { visible: not bandHides }
+      - name: EyeOpenL
+        transform:
+          position: [-0.17, 1.1, -0.4]
+          scale: [0.16, 0.16, 0.06]
+        components:
+          primitive: { shape: sphere, color: "#fdfdfd" }
+          bind: { visible: bandHides }
+      - name: EyeOpenR
+        transform:
+          position: [0.17, 1.1, -0.4]
+          scale: [0.16, 0.16, 0.06]
+        components:
+          primitive: { shape: sphere, color: "#fdfdfd" }
+          bind: { visible: bandHides }
+      - name: TailPivot
+        transform: { position: [0.55, 0.25, 0.1] }
+        components:
+          bind:
+            rotation:
+              - 0
+              - 0
+              - "-35 + tailWag"
+        children:
+          - name: Tail
+            transform: { position: [0, 0.35, 0], scale: [0.12, 0.7, 0.12] }
+            components:
+              primitive: { shape: cylinder, color: "#c98a4a" }
+      - name: SleepZ
+        components:
+          bind:
+            position:
+              - 0.75
+              - 1.75 + math.sin(time.now * 2) * 0.08
+              - -0.1
+            visible: not bandHides
+        children:
+          - name: SleepZTop
+            transform: { position: [0, 0.12, 0], scale: [0.26, 0.05, 0.05] }
+            components:
+              primitive: { shape: cube, color: "#6a5a8a" }
+          - name: SleepZMid
+            transform: { rotation: [0, 0, 45], scale: [0.34, 0.05, 0.05] }
+            components:
+              primitive: { shape: cube, color: "#6a5a8a" }
+          - name: SleepZBottom
+            transform:
+              position: [0, -0.12, 0]
+              scale: [0.26, 0.05, 0.05]
+            components:
+              primitive: { shape: cube, color: "#6a5a8a" }
+  # ── 경적 연주자(트윈테일) ──
+  - name: Player
+    transform: { position: [-1.2, 0, 0] }
+    children:
+      - name: PlayerBody
+        transform: { position: [0, 0.6, 0], scale: [0.55, 1.2, 0.45] }
+        components:
+          primitive: { shape: cylinder, color: "#ff8fb1" }
+      - name: PlayerHead
+        transform: { position: [0, 1.5, 0], scale: [0.5, 0.5, 0.5] }
+        components:
+          primitive: { shape: sphere, color: "#ffe0c8" }
+      - name: TwinTailL
+        transform:
+          position: [-0.34, 1.45, 0.05]
+          scale: [0.22, 0.42, 0.22]
+        components:
+          primitive: { shape: sphere, color: "#6a3d8a" }
+      - name: TwinTailR
+        transform:
+          position: [0.34, 1.45, 0.05]
+          scale: [0.22, 0.42, 0.22]
+        components:
+          primitive: { shape: sphere, color: "#6a3d8a" }
+      - name: PlayerHorn
+        transform:
+          position: [-0.45, 1.05, -0.3]
+          rotation: [0, 0, 90]
+          scale: [0.34, 0.45, 0.34]
+        components:
+          primitive: { shape: cone, color: "#f2b632" }
+      - name: PlayerBulb
+        transform: { position: [-0.15, 1.05, -0.3] }
+        components:
+          primitive: { shape: sphere, color: "#e0484f" }
+          bind:
+            # 누르면 고무공이 찌그러진다
+            scale:
+              - 0.2 * math.select(state == "play" and honkAge >= 0 and honkAge < 120, 0.6, 1)
+              - 0.2
+              - 0.2
+  # ── 관악대: 고양이를 깨우면 일제히 악기를 숨긴다 ──
+  - name: Band1
+    transform: { position: [1.4, 0, 0.4] }
+    children:
+      - name: Band1Body
+        transform: { position: [0, 0.55, 0], scale: [0.5, 1.1, 0.42] }
+        components:
+          primitive: { shape: cylinder, color: "#7fb3e6" }
+      - name: Band1Head
+        transform: { position: [0, 1.38, 0], scale: [0.46, 0.46, 0.46] }
+        components:
+          primitive: { shape: sphere, color: "#ffe0c8" }
+      - name: Band1Horn
+        transform:
+          position: [-0.42, 1.3, -0.25]
+          rotation: [0, 0, 90]
+          scale: [0.32, 0.6, 0.32]
+        components:
+          primitive: { shape: cone, color: "#e8c25a" }
+          bind: { visible: not bandHides }
+  - name: Band2
+    transform: { position: [2.8, 0, 0.4] }
+    children:
+      - name: Band2Body
+        transform: { position: [0, 0.6, 0], scale: [0.55, 1.2, 0.45] }
+        components:
+          primitive: { shape: cylinder, color: "#9fd6a4" }
+      - name: Band2Head
+        transform: { position: [0, 1.48, 0], scale: [0.46, 0.46, 0.46] }
+        components:
+          primitive: { shape: sphere, color: "#ffe0c8" }
+      - name: Band2Drum
+        transform:
+          position: [0, 0.75, -0.4]
+          rotation: [90, 0, 0]
+          scale: [0.6, 0.3, 0.6]
+        components:
+          primitive: { shape: cylinder, color: "#d86a5a" }
+          bind: { visible: not bandHides }
+  - name: Band3
+    transform: { position: [4.2, 0, 0.4] }
+    children:
+      - name: Band3Body
+        transform: { position: [0, 0.5, 0], scale: [0.5, 1.0, 0.42] }
+        components:
+          primitive: { shape: cylinder, color: "#c99ae0" }
+      - name: Band3Head
+        transform: { position: [0, 1.28, 0], scale: [0.46, 0.46, 0.46] }
+        components:
+          primitive: { shape: sphere, color: "#ffe0c8" }
+      - name: Band3Horn
+        transform:
+          position: [-0.4, 1.2, -0.25]
+          rotation: [0, 0, 90]
+          scale: [0.3, 0.55, 0.3]
+        components:
+          primitive: { shape: cone, color: "#e8c25a" }
+          bind: { visible: not bandHides }
+  # ── 첫 화면: 아이콘 두 개와 설명 ──
+  - name: DemoHorn
+    transform: { position: [-1.5, 3.3, -0.1] }
+    components:
+      bind: { visible: state == "title" }
+    children:
+      - name: DemoHornBell
+        transform:
+          position: [0.05, 0, 0]
+          rotation: [0, 0, 90]
+          scale: [0.7, 0.6, 0.7]
+        components:
+          primitive: { shape: cone, color: "#f2b632" }
+      - name: DemoHornBulb
+        transform: { position: [0.42, 0, 0], scale: [0.3, 0.3, 0.3] }
+        components:
+          primitive: { shape: sphere, color: "#e0484f" }
+  - name: DemoCat
+    transform: { position: [2.5, 3.3, -0.1] }
+    components:
+      bind: { visible: state == "title" }
+    children:
+      - name: DemoCatFace
+        transform: { rotation: [90, 0, 0], scale: [0.7, 0.1, 0.7] }
+        components:
+          primitive: { shape: cylinder, color: "#9b8ea6" }
+      - name: DemoCatEarL
+        transform: { position: [-0.2, 0.36, 0], scale: [0.2, 0.22, 0.1] }
+        components:
+          primitive: { shape: cone, color: "#9b8ea6" }
+      - name: DemoCatEarR
+        transform: { position: [0.2, 0.36, 0], scale: [0.2, 0.22, 0.1] }
+        components:
+          primitive: { shape: cone, color: "#9b8ea6" }
+  # ── HUD ──
+  - name: TitleText
+    components:
+      text:
+        text: HUSH HONK!  쉿, 빵빵!
+        anchor: top
+        offset: [0, 60]
+        size: 96
+        align: center
+        color: "#3a3046"
+      bind: { visible: state == "title" }
+  - name: TitleHorn
+    components:
+      text:
+        text: 경적은 눌러요
+        anchor: center
+        offset: [-300, -150]
+        size: 44
+        align: center
+        color: "#b07a12"
+      bind: { visible: state == "title" }
+  - name: TitleCat
+    components:
+      text:
+        text: 고양이는 쉬어요
+        anchor: center
+        offset: [330, -150]
+        size: 44
+        align: center
+        color: "#6a5a8a"
+      bind: { visible: state == "title" }
+  - name: TitleStart
+    components:
+      text:
+        text: Enter — 시작   ·   경적이 박자선에 닿을 때 Space
+        anchor: bottom
+        offset: [0, -70]
+        size: 46
+        align: center
+        color: "#3a3046"
+      bind: { visible: state == "title" }
+  - name: HudBeat
+    components:
+      text:
+        text: 박 {beatNo} / 16
+        anchor: topLeft
+        offset: [48, 40]
+        size: 46
+        color: "#3a3046"
+      bind: { visible: state == "play" }
+  - name: HudScore
+    components:
+      text:
+        text: 점수 {score}
+        anchor: topRight
+        offset: [-48, 40]
+        size: 46
+        align: right
+        color: "#3a3046"
+      bind: { visible: state == "play" }
+  - name: HudJudge
+    components:
+      text:
+        text: "{judgeText}"
+        anchor: center
+        offset: [-550, -430]
+        size: 64
+        align: center
+        color: "#3a3046"
+      bind:
+        color: judgeColor
+        visible: state == "play" and react >= 0 and react < 600
+  - name: HudHint
+    components:
+      text:
+        text: Space — 경적   ·   고양이가 오면 손을 멈춰요   ·   Esc 일시정지
+        anchor: bottom
+        offset: [0, -40]
+        size: 36
+        align: center
+        color: "#6a6070"
+      bind: { visible: state == "play" }
+  - name: PausedText
+    components:
+      text:
+        text: 일시정지 — Esc 로 계속
+        anchor: center
+        offset: [0, 0]
+        size: 72
+        align: center
+        color: "#3a3046"
+      bind: { visible: state == "play" and paused }
+  - name: ResultTitle
+    components:
+      text:
+        text: "{medalText}"
+        anchor: center
+        offset: [0, -330]
+        size: 84
+        align: center
+        color: "#3a3046"
+      bind:
+        color: math.select(medal == "gold", "#c8901a", math.select(medal == "silver", "#7a8090", math.select(medal == "bronze", "#a86a3a", "#6a6070")))
+        visible: state == "result"
+  - name: ResultDetail
+    components:
+      text:
+        text: 성공 {success} / 16   ·   정박 {perfects}   ·   깨움 {wakes}   ·   점수 {score}
+        anchor: center
+        offset: [0, -220]
+        size: 48
+        align: center
+        color: "#3a3046"
+      bind: { visible: state == "result" }
+  - name: ResultRule
+    components:
+      text:
+        text: 성공 12 브론즈 · 16 실버 · 16 + 경적 전부 정박 골드
+        anchor: center
+        offset: [0, -150]
+        size: 36
+        align: center
+        color: "#6a6070"
+      bind: { visible: state == "result" }
+  - name: ResultRetry
+    components:
+      text:
+        text: Enter — 다시 하기
+        anchor: center
+        offset: [0, -80]
+        size: 44
+        align: center
+        color: "#4a6fd8"
+      bind: { visible: state == "result" }

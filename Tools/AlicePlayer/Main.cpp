@@ -28,6 +28,7 @@
 #include <xinput.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <map>
 #include <set>
@@ -263,7 +264,10 @@ int main() {
     runtime::SteadyFrameClock clock;
     runtime::FrameLoopConfig loopConfig;
     loopConfig.fixedDeltaSeconds = game->FixedDelta();
-    loopConfig.maxStepsPerFrame = 8;
+    // 창을 끌다 멈춘 뒤 몰아치지 않게 자르되, 상한은 최소 0.1초 분량이다 — 200Hz 리듬 게임(HushHonk)에서
+    // 8스텝(40ms)으로 자르면 프레임 하나만 늦어도 곡 시계가 느려진다. 60Hz 게임은 예전처럼 8스텝.
+    const f64 tick = game->FixedDelta();
+    loopConfig.maxStepsPerFrame = tick > 0 ? std::max<u32>(8, static_cast<u32>(std::ceil(0.1 / tick))) : 8;
     Result<runtime::FrameLoop> loop = runtime::FrameLoop::Create(loopConfig, clock);
     if (!loop) return Fail(loop.Error().message + "\n" + loop.Error().hint);
     {
@@ -296,6 +300,8 @@ int main() {
             r.Resize(g_win.width, g_win.height);
             g_win.resized = false;
         }
+        // 창 포커스는 입력과 같이 프레임마다 한 번 넘긴다(app.focused). 그 프레임의 모든 스텝이 같은 값을 본다.
+        game->SetFocused(g_win.focused);
         driver.RunFrame();
         if (!driver.LastFrameVisible()) Sleep(16);
     }

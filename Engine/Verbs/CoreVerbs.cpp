@@ -445,6 +445,15 @@ void RegisterCoreSymbols(SymbolTable& t) {
     // 씬
     t.AddProperty("scene.name", "string", "현재 씬 이름");
 
+    // 앱 — 창 상태. 헤드리스·리플레이에서는 항상 초점이 있다고 본다
+    t.AddProperty("app.focused", "bool",
+                  "게임 창이 입력 초점을 가졌는지. 예) not app.focused and state == \"play\" 이면 일시정지");
+
+    // repeat — 액터에 repeat: <표> 를 붙이면 표의 행마다 하나씩 펼쳐진다. 그 액터와 자식의 식에서만 읽힌다
+    t.AddProperty("repeat.index", "int", "repeat 로 펼친 액터가 표의 몇째 행인지(0부터)");
+    t.AddFunction("repeat.get", 1, 1, "any",
+                  "repeat 로 펼친 액터의 행에서 열 값을 읽는다. repeat.get(\"열\") = table.get(표, repeat.index, \"열\")");
+
     // 수학
     t.AddFunction("math.abs", 1, 1, "float", "절댓값");
     t.AddFunction("math.min", 2, 2, "float", "둘 중 작은 값");
