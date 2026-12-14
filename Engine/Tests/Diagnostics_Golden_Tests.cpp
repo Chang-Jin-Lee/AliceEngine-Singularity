@@ -14,6 +14,7 @@
 // 입력 문서의 첫 주석 줄에 `expect: <코드>, ...` 를 적는다. 이것은 골든과 별개로 사람이 손으로
 // 적는 계약이다. `--update-golden` 은 골든만 다시 쓰고 입력은 건드리지 않으므로, 엔진에서
 // 진단 코드가 사라진 상태로 골든을 갱신해도 이 줄이 빨갛게 남는다(안정 식별자 보호).
+// 힌트가 있던 진단의 힌트가 비는 것도 갱신으로 덮이지 않는다(절대 규칙 1).
 //
 // 갱신
 //   Alice.Tests --filter=DiagnosticsGolden --update-golden
@@ -334,6 +335,23 @@ void Compare(test::Context& aliceCtx, const std::vector<Record>& expected,
     }
 }
 
+/// 같은 코드의 k 번째 진단끼리 짝지어, 골든에는 힌트가 있는데 지금은 없는 코드를 모은다.
+/// 순서가 아니라 코드별 출현 순번으로 짝짓는다 — 진단 순서만 바뀐 갱신을 막지 않도록.
+std::vector<std::string> LostHints(const std::vector<Record>& expected, const std::vector<Record>& actual) {
+    std::map<std::string, std::vector<const Record*>> now;
+    for (const Record& r : actual) now[r.code].push_back(&r);
+
+    std::vector<std::string> lost;
+    std::map<std::string, usize> seen;
+    for (const Record& e : expected) {
+        const usize k = seen[e.code]++;
+        const auto it = now.find(e.code);
+        if (e.hint.empty() || it == now.end() || k >= it->second.size()) continue;
+        if (it->second[k]->hint.empty()) lost.push_back(e.code);
+    }
+    return lost;
+}
+
 void RunCase(test::Context& aliceCtx, const std::string& inputPath, const std::string& name) {
     Result<std::string> read = fs::ReadTextFile(inputPath);
     ALICE_REQUIRE_MSG(read.IsOk(), Fmt("입력을 읽지 못했다: {}", inputPath));
@@ -359,6 +377,19 @@ void RunCase(test::Context& aliceCtx, const std::string& inputPath, const std::s
     const std::string goldenText = golden.IsOk() ? StripCarriageReturns(*golden) : std::string();
 
     if (test::UpdateGolden()) {
+        // 힌트가 있던 진단에서 힌트가 사라지는 것은 갱신으로 덮을 수 있는 변화가 아니다(절대 규칙 1).
+        // 정말 의도했다면 그 골든을 지우고 다시 만들어 리뷰어가 "새 골든" 으로 보게 한다.
+        std::vector<Record> previous;
+        std::string ignored;
+        if (golden.IsOk() && ParseGolden(goldenText, previous, ignored)) {
+            const std::vector<std::string> lost = LostHints(previous, outcome.records);
+            for (const std::string& code : lost) {
+                aliceCtx.Fail("힌트가 사라졌다 — --update-golden 으로 덮지 않는다",
+                              Fmt("{}. 의도했다면 {}{} 를 지우고 다시 만들라", code, name, kGoldenSuffix),
+                              __FILE__, __LINE__);
+            }
+            if (!lost.empty()) return;
+        }
         if (!golden.IsOk() || goldenText != actualText) {
             const Status written = fs::WriteTextFile(goldenPath, actualText);
             ALICE_REQUIRE_MSG(written.IsOk(), Fmt("골든을 쓰지 못했다: {}", goldenPath));
