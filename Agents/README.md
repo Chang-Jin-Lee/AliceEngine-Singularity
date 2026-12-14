@@ -149,7 +149,7 @@ Seeho 는 여기에 더해 성능 회귀를 봅니다.
 
 | 에이전트 | 대기 | 진행중 | 완료 |
 |---|---|---|---|
-| [Alice](Backlog/alice) | 2 | 0 | 3 |
+| [Alice](Backlog/alice) | 1 | 1 | 3 |
 | [Sidney](Backlog/sidney) | 4 | 0 | 4 |
 | [Monday](Backlog/monday) | 5 | 0 | 3 |
 | [Chrono](Backlog/chrono) | 6 | 0 | 6 |
