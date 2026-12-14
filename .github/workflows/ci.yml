@@ -50,7 +50,7 @@ jobs:
         run: |
           ALICE=$(find build -name 'alice*' -type f -perm -u+x | head -1)
           "$ALICE" doctor
-          "$ALICE" check Samples --json > check-results.json
+          "$ALICE" check Samples --assets --json > check-results.json
           python -c "import json,sys; d=json.load(open('check-results.json')); sys.exit(0 if d['errors']==0 else 1)"
           "$ALICE" fmt Samples --check
 
@@ -58,7 +58,7 @@ jobs:
         shell: bash
         run: |
           ALICE=$(find build -name 'alice*' -type f -perm -u+x | head -1)
-          "$ALICE" check Games
+          "$ALICE" check Games --assets
           "$ALICE" fmt Games --check
           python Scripts/asset_guard.py
 

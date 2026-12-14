@@ -7,6 +7,23 @@ name: FirstLight
 version: 0.1.0
 startScene: scenes/main.scene.yaml
 contentRoot: .
+# 이 샘플은 문서 형식의 예시라 메시·텍스처·음원 파일을 싣지 않는다(AGENTS.md "애셋을 저장소에 올릴 때").
+# 그래서 문서가 가리키는 미디어를 "아직 없음" 으로 선언한다. `alice check --assets` 는 이것들을
+# 오류 대신 참고로 알리고, 여기 없는 이름(오타·지어낸 경로)은 그대로 오류로 잡는다.
+pendingAssets:
+  - meshes/cube.mesh
+  - meshes/plane.mesh
+  - meshes/capsule.mesh
+  - textures/steel_basecolor.png
+  - textures/steel_normal.png
+  - textures/steel_orm.png
+  - anims/player_idle.anim
+  - anims/player_run.anim
+  - anims/player_jump.anim
+  - anims/player_fall.anim
+  - sfx/jump_01.wav
+  - sfx/jump_02.wav
+  - sfx/jump_03.wav
 renderer:
   backend: auto  # 플랫폼에 맞는 것을 알아서 고른다
   vsync: true

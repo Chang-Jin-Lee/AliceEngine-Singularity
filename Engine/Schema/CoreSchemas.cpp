@@ -654,6 +654,9 @@ SchemaPtr Project() {
         .Field("startScene", AssetRef(), "실행 시 처음 여는 씬").Require()
         .Field("contentRoot", B::String(), "콘텐츠 문서들의 루트 디렉터리")
             .Default(Value{"Content"})
+        .Field("pendingAssets", B::Seq(AssetRef()).Build(),
+               "문서가 가리키지만 아직 저장소에 없는 애셋(콘텐츠 루트 기준, 문서에 적은 그대로). "
+               "alice check --assets 가 이것들은 오류 대신 참고로 알린다. 파일을 추가하면 여기서 지운다")
         .Field("renderer", B::Map()
                    .Title("Renderer Settings")
                    .Field("backend",

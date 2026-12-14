@@ -114,12 +114,12 @@ step "테스트" "실패한 케이스 이름으로 --filter 를 걸어 좁히십
   "$TESTS"
 
 # ── 3. 콘텐츠 검증 ─────────────────────────────────────────────────────────
-step "샘플 콘텐츠" "alice check Samples 로 자세히 보십시오. 진단에 고치는 법이 붙어 있습니다." \
-  "$ALICE" check Samples
+step "샘플 콘텐츠" "alice check Samples --assets 로 자세히 보십시오. 진단에 고치는 법이 붙어 있습니다." \
+  "$ALICE" check Samples --assets
 
 # ── 4. 문서 정규화 ─────────────────────────────────────────────────────────
-step "게임 콘텐츠" "alice check Games 로 자세히 보십시오. 진단에 고치는 법이 붙어 있습니다." \
-  "$ALICE" check Games
+step "게임 콘텐츠" "alice check Games --assets 로 자세히 보십시오. 진단에 고치는 법이 붙어 있습니다." \
+  "$ALICE" check Games --assets
 
 step "개인 애셋 유출 검사" "CREDITS.md 에 출처를 적거나, 개인 애셋이면 git rm --cached 로 빼십시오." \
   python3 Scripts/asset_guard.py
