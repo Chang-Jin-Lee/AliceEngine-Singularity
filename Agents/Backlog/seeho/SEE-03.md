@@ -1,10 +1,10 @@
 # SEE-03 · 백로그 상태 자동 집계
 
 ```
-상태: 대기
+상태: 진행중
 크기: S
 선행: 없음
-담당: -
+담당: Claude (hub, seeho/SEE-03-backlog-aggregate)
 ```
 
 ## 무엇을
