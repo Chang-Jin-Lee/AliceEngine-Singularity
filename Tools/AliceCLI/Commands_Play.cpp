@@ -4,7 +4,8 @@
 // AI 가 게임 로직을 고친 뒤 "정말 맞는가"를 화면 없이 확인하는 입구다. 같은 Play 런타임을
 // 창 플레이어도 쓰므로, 여기서 맞으면 화면에서도 같은 결과가 나온다.
 //
-//   alice play Games/PuddingBrake --replay "Drive*82" --until "state == \"stamp\"" --print x,score
+//   alice play Games/PuddingBrake --replay=Drive*82 --until="state == \"stamp\"" --print=x,score
+//   (값은 반드시 --이름=값. CLI 파서는 '--이름 값' 을 '--이름=true' 와 '값' 으로 읽는다)
 //   alice play Games/PuddingBrake --check           # 로딩·검증만
 #include "Commands.h"
 
@@ -46,6 +47,15 @@ int RunPlay(const Args& args) {
     if (args.Has("replay") || args.Has("until")) {
         const std::string script = args.Get("replay");
         const std::string until = args.Get("until");
+        for (const char* flag : {"replay", "until", "print"}) {
+            if (args.Has(flag) && args.Get(flag) == "true") {
+                Diagnostic d = MakeError("cli.play.flag_value", Fmt("--{} 에 값이 없다", flag),
+                                         Fmt("값은 붙여 쓴다: --{}=값 (예: --replay=Drive*82). "
+                                             "'--{} 값' 처럼 띄우면 값이 빠진다", flag, flag));
+                PrintLine(d.ToPretty());
+                return 2;
+            }
+        }
         const u64 maxTicks = static_cast<u64>(args.GetInt("max-ticks", 60 * 120));
         play::ReplayResult r = play::RunReplay(*game, script, until, maxTicks);
         ok = r.ok;

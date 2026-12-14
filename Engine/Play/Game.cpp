@@ -145,6 +145,7 @@ std::string FormatNumber(f64 n, std::string_view fmt) {
 // ── Impl ───────────────────────────────────────────────────────────────────
 struct Game::Impl {
     std::string dir;
+    std::string contentRoot;
     std::string name;
     f64 dt = 1.0 / 60.0;
     u64 tick = 0;
@@ -365,6 +366,7 @@ public:
         m_contentRoot = fs::Join(m_g.dir, project.root.Has("contentRoot")
                                               ? project.root["contentRoot"].AsString()
                                               : std::string("."));
+        m_g.contentRoot = m_contentRoot;
         if (const Value* sim = project.root.Find("simulation")) {
             if (const Value* rate = sim->Find("tickRate")) m_g.dt = 1.0 / std::max(1.0, rate->AsFloat());
         }
@@ -385,6 +387,11 @@ public:
         if (const Value* actors = scene.root.Find("actors")) {
             for (usize i = 0; i < actors->Size(); ++i) LoadActor(actors->At(i), scenePath, static_cast<usize>(-1));
         }
+        // 변수는 전역이다. 어느 behavior 가 먼저 읽혔는지에 판정이 달라지지 않게, 이름 검사는 전부 읽은 뒤에 한다.
+        CheckDeriveShadows();
+        for (const CompiledRule& r : m_g.rules)
+            for (const CompiledAction& a : r.actions) CheckRuntimeVerb(a);
+        CheckNames();
         SortDerive();
         return !m_diags.HasErrors();
     }
@@ -580,17 +587,7 @@ private:
             for (const doc::MapEntry& e : tables->Entries()) m_g.tables[e.key] = e.value;
         }
         if (const Value* der = root.Find("derive")) {
-            for (const doc::MapEntry& e : der->Entries()) {
-                if (m_g.vars.count(e.key)) {
-                    Diagnostic& diag = m_diags.Error("play.derive.shadows_var",
-                                                     Fmt("derive '{}' 가 같은 이름의 변수를 가린다", e.key));
-                    diag.file = path;
-                    diag.mark = e.value.mark;
-                    diag.hint = "derive 는 매 틱 다시 계산되는 값이다. 저장할 상태면 variables 에만, 계산식이면 derive 에만 둬라";
-                    continue;
-                }
-                m_g.derive.push_back({e.key, Compile(e.value, path)});
-            }
+            for (const doc::MapEntry& e : der->Entries()) m_g.derive.push_back({e.key, Compile(e.value, path)});
         }
         const Value& rules = root["rules"];
         for (usize i = 0; i < rules.Size(); ++i) {
@@ -608,7 +605,6 @@ private:
                 ca.file = path;
                 ca.mark = entry.value.mark;
                 if (ca.verb == "var.compute") ca.expr = Compile(entry.value["expr"], path);
-                CheckRuntimeVerb(ca);
                 cr.actions.push_back(std::move(ca));
             }
             m_g.rules.push_back(std::move(cr));
@@ -642,6 +638,62 @@ private:
                 d.hint = close.empty() ? "behavior 의 variables 에 초깃값과 함께 선언하라"
                                        : Fmt("'{}' 을(를) 뜻했는가? 아니면 variables 에 선언하라", close);
             }
+        }
+    }
+
+    void CheckDeriveShadows() {
+        std::vector<DeriveEntry> kept;
+        for (DeriveEntry& d : m_g.derive) {
+            if (m_g.vars.count(d.name)) {
+                Diagnostic& diag = m_diags.Error("play.derive.shadows_var",
+                                                 Fmt("derive '{}' 가 같은 이름의 변수를 가린다", d.name));
+                diag.file = d.expr.file;
+                diag.mark = d.expr.mark;
+                diag.hint = "derive 는 매 틱 다시 계산되는 값이다. 저장할 상태면 variables 에만, 계산식이면 derive 에만 둬라";
+                continue;
+            }
+            kept.push_back(std::move(d));
+        }
+        m_g.derive = std::move(kept);
+    }
+
+    /// 모든 식(규칙·derive·bind·text)이 읽는 이름이 실제로 있는지. 정적 검사기는 behavior 문서만 보므로
+    /// 씬의 bind/text 식 오타는 여기서만 잡힌다. 안 잡으면 실행 중에 물체가 조용히 사라진다.
+    void CheckNames() {
+        std::set<std::string, std::less<>> known = {"time.delta", "time.now", "time.frame", "math.pi"};
+        for (const auto& [k, _] : m_g.vars) known.insert(k);
+        for (const DeriveEntry& d : m_g.derive) known.insert(d.name);
+        const std::vector<std::string> candidates(known.begin(), known.end());
+        auto check = [&](const CompiledExpr& ce) {
+            if (!ce.expr) return;
+            std::set<std::string> names;
+            CollectNames(*ce.expr, names);
+            for (const std::string& n : names) {
+                if (known.count(n)) continue;
+                Diagnostic& d = m_diags.Error("play.name.unknown", Fmt("'{}' 라는 값이 없다 (식: {})", n, ce.text));
+                d.file = ce.file;
+                d.mark = ce.mark;
+                const std::string close = ClosestMatch(n, candidates);
+                d.hint = close.empty()
+                             ? "behavior 의 variables 나 derive 에 선언하라. 읽을 수 있는 기본 값: time.delta, time.now, time.frame, math.pi"
+                             : Fmt("'{}' 을(를) 뜻했는가?", close);
+            }
+        };
+        for (const CompiledRule& r : m_g.rules) {
+            check(r.when);
+            for (const CompiledAction& a : r.actions) check(a.expr);
+        }
+        for (const DeriveEntry& d : m_g.derive) check(d.expr);
+        for (const ActorRt& a : m_g.actors) {
+            for (int i = 0; i < 3; ++i) {
+                check(a.bind.position[i]);
+                check(a.bind.rotation[i]);
+                check(a.bind.scale[i]);
+                check(a.bind.target[i]);
+            }
+            check(a.bind.visible);
+            check(a.bind.color);
+            for (const TextPart& t : a.text) check(t.expr);
         }
     }
 
@@ -786,6 +838,7 @@ Result<Value> Game::Query(std::string_view expression) const {
 std::vector<SoundRequest> Game::TakeSounds() { return std::exchange(m_impl->sounds, {}); }
 const std::string& Game::Name() const { return m_impl->name; }
 const std::string& Game::Directory() const { return m_impl->dir; }
+const std::string& Game::ContentRoot() const { return m_impl->contentRoot; }
 f64 Game::FixedDelta() const { return m_impl->dt; }
 u64 Game::TickCount() const { return m_impl->tick; }
 math::Vec2i Game::WindowSize() const { return m_impl->window; }
@@ -816,14 +869,27 @@ ReplayResult RunReplay(Game& game, std::string_view script, std::string_view unt
         else st.waitFor = std::string(Trim(std::string_view(p).substr(at + 1)));
         steps.push_back(std::move(st));
     }
+    // 조건식이 틀렸으면(오타 등) "참이 되지 않았다" 로 뭉개지 말고 그 진단(코드·힌트)을 그대로 돌려준다.
+    bool evalFailed = false;
     auto truthy = [&](std::string_view expr) -> bool {
         Result<Value> v = game.Query(expr);
-        return v && Truthy(v.Value());
+        if (!v) {
+            const Diagnostic& d = v.Error();
+            res.error = Fmt("[{}] {} — {}", d.code, d.message, d.hint);
+            evalFailed = true;
+            return false;
+        }
+        return Truthy(v.Value());
     };
     auto done = [&]() { return !until.empty() && truthy(until); };
+    if (!until.empty()) {
+        (void)truthy(until);   // 틱을 돌리기 전에 식부터 확인한다(오타면 바로 진단)
+        if (evalFailed) return res;
+    }
     for (const Step& st : steps) {
         if (!st.waitFor.empty()) {
             while (!truthy(st.waitFor)) {
+                if (evalFailed) return res;
                 if (res.ticks >= maxTicks) {
                     res.error = Fmt("{} 틱 안에 '{}' 가 참이 되지 않았다", maxTicks, st.waitFor);
                     return res;
@@ -831,13 +897,20 @@ ReplayResult RunReplay(Game& game, std::string_view script, std::string_view unt
                 game.Tick(st.held);
                 ++res.ticks;
                 if (done()) { res.ok = true; return res; }
+                if (evalFailed) return res;
             }
+            if (evalFailed) return res;
             continue;
         }
         for (u64 i = 0; i < st.ticks; ++i) {
+            if (res.ticks >= maxTicks) {
+                res.error = Fmt("리플레이가 최대 {} 틱을 넘는다 (--max-ticks 로 늘릴 수 있다)", maxTicks);
+                return res;
+            }
             game.Tick(st.held);
             ++res.ticks;
             if (done()) { res.ok = true; return res; }
+            if (evalFailed) return res;
         }
     }
     const std::set<std::string> none;
@@ -845,6 +918,7 @@ ReplayResult RunReplay(Game& game, std::string_view script, std::string_view unt
         game.Tick(none);
         ++res.ticks;
         if (done()) { res.ok = true; return res; }
+        if (evalFailed) return res;
     }
     if (until.empty()) res.ok = true;
     else res.error = Fmt("{} 틱 안에 '{}' 가 참이 되지 않았다", maxTicks, until);

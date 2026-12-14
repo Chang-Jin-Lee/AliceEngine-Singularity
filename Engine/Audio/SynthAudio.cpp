@@ -64,30 +64,39 @@ std::vector<i16> LoadWav16(const std::string& path) {
     const std::vector<u8>& b = bytes.Value();
     auto u32at = [&](usize o) { return static_cast<u32>(b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)); };
     auto u16at = [&](usize o) { return static_cast<u16>(b[o] | (b[o + 1] << 8)); };
+    if (std::memcmp(b.data(), "RIFF", 4) != 0 || std::memcmp(b.data() + 8, "WAVE", 4) != 0) return {};
     usize p = 12;
-    u16 channels = 1, bits = 16;
-    u32 rate = kRate;
+    u16 format = 0, channels = 0, bits = 0;
+    u32 rate = 0;
+    bool haveFmt = false;
     while (p + 8 <= b.size()) {
-        const u32 size = u32at(p + 4);
-        if (std::memcmp(&b[p], "fmt ", 4) == 0) {
-            channels = u16at(p + 10);
-            rate = u32at(p + 12);
-            bits = u16at(p + 22);
-        } else if (std::memcmp(&b[p], "data", 4) == 0 && bits == 16) {
-            const usize frames = std::min<usize>(size, b.size() - p - 8) / (2u * channels);
+        const usize size = u32at(p + 4);
+        const usize body = p + 8;
+        if (size > b.size() - body) break;   // 잘린 파일: 청크가 파일 끝을 넘는다
+        if (std::memcmp(&b[p], "fmt ", 4) == 0 && size >= 16) {
+            format = u16at(body);
+            channels = u16at(body + 2);
+            rate = u32at(body + 4);
+            bits = u16at(body + 14);
+            haveFmt = true;
+        } else if (std::memcmp(&b[p], "data", 4) == 0) {
+            // 16비트 PCM 만. 채널·샘플레이트가 0 이면 나눗셈·무한 루프가 되므로 받지 않는다.
+            if (!haveFmt || format != 1 || bits != 16 || channels == 0 || channels > 8 || rate < 1000) return {};
+            const usize frames = size / (2u * channels);
             std::vector<i16> out;
             // 단순 리샘플(최근접) + 모노 다운믹스. 효과음 용도라 충분하다.
             const f64 step = static_cast<f64>(rate) / kRate;
+            out.reserve(static_cast<usize>(static_cast<f64>(frames) / step) + 1);
             for (f64 f = 0; f < static_cast<f64>(frames); f += step) {
                 i32 acc = 0;
                 for (u16 c = 0; c < channels; ++c) {
-                    acc += static_cast<i16>(u16at(p + 8 + (static_cast<usize>(f) * channels + c) * 2));
+                    acc += static_cast<i16>(u16at(body + (static_cast<usize>(f) * channels + c) * 2));
                 }
                 out.push_back(static_cast<i16>(acc / channels));
             }
             return out;
         }
-        p += 8 + size + (size & 1);
+        p = body + size + (size & 1);
     }
     return {};
 }

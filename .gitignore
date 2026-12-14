@@ -53,3 +53,4 @@ Thumbs.db
 Games/LocalAssets.yaml
 Games/**/.local/
 Games/**/Saved/
+__pycache__/

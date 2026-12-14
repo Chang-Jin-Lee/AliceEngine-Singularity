@@ -11,7 +11,9 @@
 #include "Play/Game.h"
 #include "Verbs/Expression.h"
 
+#include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <map>
 
 using namespace alice;
@@ -226,4 +228,97 @@ ALICE_TEST(PuddingBrake, PuddingLeansBackWhileAccelerating) {
     ALICE_REQUIRE(play::RunReplay(*game, "Drive*30", "").ok);
     ALICE_CHECK_MSG(std::fabs(Num(*game, "q") - (-0.373703)) <= 1e-4, "q " + Str(*game, "q"));
     ALICE_CHECK_MSG(std::fabs(Num(*game, "u") - (-0.583398)) <= 1e-4, "u " + Str(*game, "u"));
+}
+
+// ── 리뷰에서 나온 회귀 (PR #8) ─────────────────────────────────────────────
+namespace {
+
+/// 임시 폴더에 아주 작은 게임을 만든다. sceneExtra 는 actors 아래에 붙는다.
+struct MiniGame {
+    std::filesystem::path dir;
+    explicit MiniGame(const std::string& sceneExtra, const std::string& behaviorExtra = "") {
+        dir = std::filesystem::temp_directory_path() /
+              ("alice-play-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::create_directories(dir);
+        Write("project.yaml", "schema: alice/project/1\nname: Mini\nversion: 0.1.0\n"
+                              "startScene: main.scene.yaml\ncontentRoot: .\n");
+        Write("main.scene.yaml", "schema: alice/scene/1\nname: Main\nactors:\n"
+                                 "  - name: Director\n    behaviors: [b.behavior.yaml]\n" + sceneExtra);
+        Write("b.behavior.yaml", "schema: alice/behavior/1\nname: B\nvariables: { count: 0 }\n" + behaviorExtra +
+                                 "rules:\n  - when: \"true\"\n    do:\n      - var.add: { name: count, amount: 1 }\n");
+    }
+    ~MiniGame() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
+    void Write(const char* name, const std::string& text) const {
+        const auto u8 = (dir / name).generic_u8string();
+        ALICE_ASSERT(fs::WriteTextFile(std::string(reinterpret_cast<const char*>(u8.data()), u8.size()), text).IsOk(),
+                     "fixture");
+    }
+    std::string Path() const {
+        const auto u8 = dir.generic_u8string();
+        return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+    }
+};
+
+bool HasCode(const DiagnosticBag& bag, std::string_view code) {
+    for (const Diagnostic& d : bag.Items())
+        if (d.code == code) return true;
+    return false;
+}
+
+} // namespace
+
+ALICE_TEST(PlayReview, MiniGameLoadsClean) {
+    MiniGame g("  - name: Box\n    components:\n      primitive: { shape: cube }\n"
+               "      bind: { visible: count < 100 }\n");
+    DiagnosticBag diags;
+    auto game = play::Game::Load(g.Path(), diags);
+    ALICE_REQUIRE_MSG(game != nullptr, diags.ToPretty());
+}
+
+ALICE_TEST(PlayReview, BindTypoIsAnErrorWithSuggestion) {
+    MiniGame g("  - name: Box\n    components:\n      primitive: { shape: cube }\n"
+               "      bind: { visible: cuont < 100 }\n");
+    DiagnosticBag diags;
+    auto game = play::Game::Load(g.Path(), diags);
+    ALICE_CHECK(game == nullptr);
+    ALICE_REQUIRE(HasCode(diags, "play.name.unknown"));
+    ALICE_CHECK(diags.ToPretty().find("count") != std::string::npos);   // 힌트가 맞는 이름을 제안한다
+}
+
+ALICE_TEST(PlayReview, TextTemplateTypoIsAnError) {
+    MiniGame g("  - name: Label\n    components:\n      text: { text: \"n = {conut}\" }\n");
+    DiagnosticBag diags;
+    ALICE_CHECK(play::Game::Load(g.Path(), diags) == nullptr);
+    ALICE_CHECK(HasCode(diags, "play.name.unknown"));
+}
+
+ALICE_TEST(PlayReview, ReplayReportsExpressionErrorWithCode) {
+    DiagnosticBag diags;
+    auto game = play::Game::Load(GameDir(), diags);
+    ALICE_REQUIRE(game != nullptr);
+    play::ReplayResult r = play::RunReplay(*game, "Drive*10", "stat == \"stamp\"");
+    ALICE_CHECK(!r.ok);
+    ALICE_CHECK(r.error.find("play.eval.unknown_name") != std::string::npos);
+    ALICE_CHECK_EQ(r.ticks, static_cast<u64>(0));   // 틱을 돌리기 전에 멈춘다
+}
+
+ALICE_TEST(PlayReview, CountedStepsRespectMaxTicks) {
+    DiagnosticBag diags;
+    auto game = play::Game::Load(GameDir(), diags);
+    ALICE_REQUIRE(game != nullptr);
+    play::ReplayResult r = play::RunReplay(*game, "Drive*100000", "", 10);
+    ALICE_CHECK(!r.ok);
+    ALICE_CHECK_EQ(r.ticks, static_cast<u64>(10));
+}
+
+ALICE_TEST(PlayReview, VariableDeclaredInLaterBehaviorIsKnown) {
+    // Director 의 규칙이 두 번째 behavior 에만 있는 변수를 쓴다. 읽는 순서와 무관하게 통과해야 한다.
+    MiniGame g("  - name: Late\n    behaviors: [late.behavior.yaml]\n",
+               "");
+    g.Write("b.behavior.yaml", "schema: alice/behavior/1\nname: B\nvariables: { count: 0 }\nrules:\n"
+                               "  - when: \"true\"\n    do:\n      - var.add: { name: lateVar, amount: 1 }\n");
+    g.Write("late.behavior.yaml", "schema: alice/behavior/1\nname: Late\nvariables: { lateVar: 0 }\nrules:\n  - when: \"false\"\n    do:\n      - var.set: { name: lateVar, value: 0 }\n");
+    DiagnosticBag diags;
+    auto game = play::Game::Load(g.Path(), diags);
+    ALICE_REQUIRE_MSG(game != nullptr, diags.ToPretty());
 }

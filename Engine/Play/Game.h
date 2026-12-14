@@ -86,7 +86,7 @@ struct InputActionInfo {
 
 /// 이번 틱에 소리를 내라는 요청. 플레이어가 재생한다(헤드리스면 버린다).
 struct SoundRequest {
-    std::string sound;       ///< 게임 폴더 기준 sound 문서 경로
+    std::string sound;       ///< 콘텐츠 루트(project.yaml contentRoot) 기준 sound 문서 경로
     f64         volume = 1;
 };
 
@@ -113,6 +113,8 @@ public:
 
     const std::string& Name() const;
     const std::string& Directory() const;
+    /// project.yaml 의 contentRoot. behavior·sound 경로의 기준이다.
+    const std::string& ContentRoot() const;
     f64  FixedDelta() const;
     u64  TickCount() const;
     math::Vec2i WindowSize() const;

@@ -274,7 +274,7 @@ int main() {
             accumulator -= dt;
         }
         for (const play::SoundRequest& s : game->TakeSounds()) {
-            audio.Play(fs::Join(game->Directory(), s.sound), s.volume);
+            audio.Play(fs::Join(game->ContentRoot(), s.sound), s.volume);
         }
         audio.Update();
         if (g_win.width > 0 && g_win.height > 0 && !IsIconic(g_win.hwnd)) {

@@ -22,6 +22,11 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 
+# 개인 애셋 커밋을 막는 pre-commit 훅(.githooks/pre-commit)을 켠다. 이미 다른 훅 경로를 쓰면 건드리지 않는다.
+if ((Test-Path (Join-Path $repo '.git')) -and -not (git config --get core.hooksPath)) {
+    git config core.hooksPath .githooks
+}
+
 function Find-VsDevShell {
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     if (-not (Test-Path $vswhere)) {

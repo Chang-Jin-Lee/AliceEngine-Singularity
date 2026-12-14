@@ -24,6 +24,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -31,14 +32,31 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlparse
 
-HUB = os.environ.get("ALICE_FORGE_HUB", "http://127.0.0.1:47831")
-HUB_MODEL = os.environ.get("ALICE_FORGE_HUB_MODEL", "qwen4-35b-a3b-ud-q5_k_xl")
-W1_HOST = os.environ.get("ALICE_FORGE_W1", "w1")
-W1_REMOTE = {
-    "connectionId": os.environ.get("ALICE_FORGE_W1_CONNECTION", "00b3822f-051c-43ca-b400-fe13f86f947f"),
-    "modelId": os.environ.get("ALICE_FORGE_W1_MODEL", "qwen4-35b-a3b-compact"),
-}
+# 기기별 설정은 저장소 밖(~/.alice-forge.json)에 둔다. 공개 저장소에 내부 연결 ID·호스트를 적지 않는다.
+#   {"hub": "http://127.0.0.1:47831", "hub_model": "...", "w1_host": "<ssh 별칭>",
+#    "w1_connection": "<허브 앱의 원격 모델 연결 ID>", "w1_model": "<그 연결의 모델 ID>"}
+# 환경 변수 ALICE_FORGE_<대문자 키> 가 있으면 그것이 이긴다.
+def _config() -> dict:
+    f = Path.home() / ".alice-forge.json"
+    try:
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    except ValueError:
+        raise SystemExit(f"forge.config.invalid: {f} 가 JSON 이 아니다")
+
+
+_CFG = _config()
+
+
+def setting(key: str, default: str = "") -> str:
+    return os.environ.get("ALICE_FORGE_" + key.upper(), _CFG.get(key, default))
+
+
+HUB = setting("hub", "http://127.0.0.1:47831")
+HUB_MODEL = setting("hub_model", "qwen4-35b-a3b-ud-q5_k_xl")
+W1_HOST = setting("w1_host", "w1")
+W1_REMOTE = {"connectionId": setting("w1_connection"), "modelId": setting("w1_model")}
 W1_ROOT = r"C:\AliceForge"
 W1_REPO = W1_ROOT + r"\AliceEngine-Singularity"
 REPO_URL = "https://github.com/Chang-Jin-Lee/AliceEngine-Singularity.git"
@@ -57,6 +75,10 @@ def say(*a) -> None:
 
 def _hub(method: str, path: str, body=None, timeout: float = 30, auth: bool = False):
     headers = {"content-type": "application/json"}
+    host = urlparse(HUB).hostname or ""
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        # 허브 앱 API 는 이 PC 안에서만 쓴다. 설정 실수로 키·대화가 다른 기기로 평문 전송되지 않게 막는다.
+        raise SystemExit(f"forge.hub.not_local: 허브 주소 '{HUB}' 가 이 PC(127.0.0.1)가 아니다 — 보내지 않는다")
     if auth:
         key = os.environ.get("STRATA_API_KEY")
         if not key:
@@ -93,6 +115,9 @@ def ask_hub(prompt: str, image: Path | None, max_tokens: int) -> str:
 
 def ask_w1(prompt: str, timeout_s: float = 900) -> str:
     """허브 앱의 원격 모델 연결(w1 Qwen)로 한 턴. 도구는 전부 거절하고 질문은 건너뛴다 — 답만 받는다."""
+    if not W1_REMOTE["connectionId"] or not W1_REMOTE["modelId"]:
+        raise SystemExit("forge.w1.no_connection: ~/.alice-forge.json 에 w1_connection·w1_model 을 적어라 "
+                         "(허브 Strata 앱 설정 → 모델 연결에서 확인)")
     chat_id = "s_aliceforge_" + secrets.token_hex(4)
     body = {"sessionId": chat_id, "message": SYSTEM + "\n\n" + prompt, "mode": "manual",
             "thinking": "Low", "history": [], "remoteModel": W1_REMOTE}
@@ -181,8 +206,19 @@ $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 """
 
 
+def ps_quote(text: str) -> str:
+    """PowerShell 작은따옴표 문자열. 안의 ' 는 '' 로."""
+    return "'" + text.replace("'", "''") + "'"
+
+
+SAFE_REF = re.compile(r"[0-9A-Za-z][0-9A-Za-z._/-]{0,99}")
+SAFE_GAME = re.compile(r"Games/[0-9A-Za-z._-]+")
+
+
 def w1_sync(ref: str | None) -> int:
     ref = ref or local_head()
+    if not SAFE_REF.fullmatch(ref):
+        raise SystemExit(f"forge.w1.bad_ref: '{ref}' 는 커밋·브랜치 이름이 아니다")
     code, out = w1_ps(PS_PRELUDE + rf"""
 New-Item -ItemType Directory -Force '{W1_ROOT}' | Out-Null
 if (-not (Test-Path '{W1_REPO}\.git')) {{ git clone --quiet '{REPO_URL}' '{W1_REPO}' }}
@@ -218,12 +254,15 @@ exit $LASTEXITCODE
 
 
 def w1_shot(game: str, replay: str, until: str, out_path: Path) -> int:
+    game = game.replace("\\", "/").rstrip("/")
+    if not SAFE_GAME.fullmatch(game):
+        raise SystemExit(f"forge.w1.bad_game: '{game}' — Games/<이름> 형식이어야 한다")
     remote = rf"{W1_ROOT}\shot-{secrets.token_hex(3)}.png"
-    args = [f"'{game}'", f"'--shot={remote}'"]
+    args = [ps_quote(game), ps_quote(f"--shot={remote}")]
     if replay:
-        args.append("'--replay=" + replay.replace("'", "''") + "'")
+        args.append(ps_quote("--replay=" + replay))
     if until:
-        args.append("'--until=" + until.replace("'", "''") + "'")
+        args.append(ps_quote("--until=" + until))
     code, out = w1_ps(PS_PRELUDE + rf"""
 Set-Location '{W1_REPO}'
 & ./build/bin/AlicePlayer.exe {' '.join(args)} | Out-Host

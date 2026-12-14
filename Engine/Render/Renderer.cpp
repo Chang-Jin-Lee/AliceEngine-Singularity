@@ -633,15 +633,17 @@ struct Renderer::Impl {
         ctx->PSSetConstantBuffers(0, 1, quadCb.GetAddressOf());
         ctx->PSSetSamplers(0, 1, sampler.GetAddressOf());
 
-        // 1920×1080 가상 화면 → 실제 창. 비율이 다르면 세로 기준으로 맞추고 가로는 가운데 정렬.
-        const float scale = static_cast<float>(height) / 1080.0f;
+        // 1920×1080 가상 화면 → 실제 창. 비율이 달라도 가상 화면 전체가 창 안에 들어오게 작은 쪽 배율로
+        // 맞추고 가운데 정렬한다. 세로 기준으로만 맞추면 16:9 보다 좁은 창에서 오른쪽 HUD 가 잘린다.
+        const float scale = std::min(static_cast<float>(width) / 1920.0f, static_cast<float>(height) / 1080.0f);
         const float xOffset = (static_cast<float>(width) - 1920.0f * scale) * 0.5f;
+        const float yOffset = (static_cast<float>(height) - 1080.0f * scale) * 0.5f;
         for (const play::DrawLabel& t : f.texts) {
             const int px = std::max(8, static_cast<int>(std::lround(t.size * scale)));
             const TextEntry* e = TextTexture(t.text, px);
             if (!e) continue;
             float x = xOffset + t.x * scale;
-            const float y = t.y * scale - static_cast<float>(e->h) * 0.5f;
+            const float y = yOffset + t.y * scale - static_cast<float>(e->h) * 0.5f;
             if (t.align == 0) x -= static_cast<float>(e->w) * 0.5f;
             else if (t.align == 1) x -= static_cast<float>(e->w);
             if (t.shadow) {
@@ -728,7 +730,18 @@ void Renderer::Resize(int width, int height) {
     m_impl->dsv.Reset();
     m_impl->msaaColor.Reset();
     m_impl->depth.Reset();
-    if (m_impl->swap) m_impl->swap->ResizeBuffers(0, static_cast<UINT>(width), static_cast<UINT>(height), DXGI_FORMAT_UNKNOWN, 0);
+    if (m_impl->swap) {
+        const HRESULT hr = m_impl->swap->ResizeBuffers(0, static_cast<UINT>(width), static_cast<UINT>(height),
+                                                       DXGI_FORMAT_UNKNOWN, 0);
+        if (FAILED(hr)) {
+            // 백버퍼는 옛 크기 그대로다. 대상만 새 크기로 만들면 해상(resolve) 크기가 어긋난다 → 실제 크기로 되돌린다.
+            DXGI_SWAP_CHAIN_DESC1 sd{};
+            m_impl->swap->GetDesc1(&sd);
+            m_impl->width = static_cast<int>(sd.Width);
+            m_impl->height = static_cast<int>(sd.Height);
+            ALICE_LOG_ERROR("render", "render.resize.failed").Msg("ResizeBuffers 실패 — 이전 크기로 계속 그린다");
+        }
+    }
     if (Status s = m_impl->CreateTargets(); !s) {
         ALICE_LOG_ERROR("render", "render.resize.failed").Msg(s.Error().message);
     }
