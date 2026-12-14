@@ -391,7 +391,10 @@ Result<Model> ParseGlb(std::span<const u8> bytes, std::string_view name, const L
     const Value& skins = j["skins"];
     // glTF(오른손, 앞 +Z, 모델 오른쪽 -X) → 엔진(왼손, 앞 +Z, 오른쪽 +X): X 를 뒤집는다.
     // VRM 0.x 는 앞이 -Z 로 저장된다(유니티 관례): Z 를 뒤집으면 앞이 +Z, 오른쪽 +X 가 된다.
-    const bool flipZ = model.vrm == 1;
+    // model.vrm: 0 = 일반 glTF, 1 = VRM 0.x("VRM" 확장), 2 = VRM 1.0("VRMC_vrm"). Z 를 뒤집는 것은 VRM 0.x 뿐.
+    // (w1 Qwen 리뷰가 이 값을 "VRM1" 로 읽고 반대로 고치라 했다 — 이름만 보고 오해하기 쉬워 적어 둔다.)
+    constexpr int kVrm0 = 1;
+    const bool flipZ = model.vrm == kVrm0;
     auto toEngine = [&](Vec3 v) { return flipZ ? Vec3{v.x, v.y, -v.z} : Vec3{-v.x, v.y, v.z}; };
 
     for (usize ni = 0; ni < nodeCount; ++ni) {
@@ -403,6 +406,7 @@ Result<Model> ParseGlb(std::span<const u8> bytes, std::string_view name, const L
         // 스킨이면 조인트 행렬(역바인드 × 지금 포즈의 조인트 월드)로 정점을 옮긴다. 메시 노드 자신의 변환은 쓰지 않는다(명세).
         std::vector<Mat4> jointMats;
         if (node.Has("skin")) {
+            // 범위 밖이면 At 이 null 값을 돌려준다(관절 0개 → 스킨 없이 그린다). 음수도 거대한 usize 가 되어 같은 길.
             const Value& skin = skins.At(static_cast<usize>(node["skin"].AsInt(0)));
             const Value& joints = skin["joints"];
             std::vector<float> ibm;
@@ -411,6 +415,8 @@ Result<Model> ParseGlb(std::span<const u8> bytes, std::string_view name, const L
             }
             jointMats.resize(joints.Size());
             for (usize k = 0; k < joints.Size(); ++k) {
+                // glTF 의 열 우선 배열을 행 우선으로 그대로 읽으면 전치가 되고, 그것이 곧 행벡터 규약의 행렬이다.
+                // 그래서 열벡터의 J = W·IBM 은 여기서 IBM × W 가 된다. inv 는 기본이 단위행렬.
                 Mat4 inv;
                 if (ibm.size() >= (k + 1) * 16) std::memcpy(&inv.m[0][0], &ibm[k * 16], sizeof(float) * 16);
                 const i64 jn = joints.At(k).AsInt(-1);

@@ -161,7 +161,9 @@ def ask_w1(prompt: str, timeout_s: float = 900) -> str:
 
 
 def cmd_ask(a) -> int:
-    prompt = a.prompt if a.prompt != "-" else sys.stdin.read()
+    # stdin 은 바이트로 받아 UTF-8 로 푼다. Windows 의 sys.stdin 은 로캘 코드 페이지(cp949)로 풀어
+    # 한글이 서로게이트로 깨지고 json.dumps(...).encode() 에서 죽었다.
+    prompt = a.prompt if a.prompt != "-" else sys.stdin.buffer.read().decode("utf-8", errors="replace")
     if a.file:
         for f in a.file:
             p = Path(f)
