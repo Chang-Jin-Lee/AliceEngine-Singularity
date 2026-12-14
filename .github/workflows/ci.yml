@@ -6,6 +6,7 @@
 #   2. "경고 0"                 — -Werror 로 강제
 #   3. "콘텐츠가 항상 유효하다"   — alice check 가 샘플을 검사
 #   4. "PR 에 역할이 적혀 있다"   — 개발 규칙의 1번
+#   5. "백로그 표가 실제와 같다"   — Scripts/backlog.py --check
 
 name: CI
 
@@ -108,6 +109,21 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with: { name: wiki, path: Wiki/out }
+
+  backlog:
+    name: 백로그 표
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 진행중 기간은 `상태:` 줄을 바꾼 커밋의 날짜로 잰다. 얕은 클론이면 그 커밋이 없어
+          # 날짜가 틀린다. 저장소가 작아(팩 1MB 미만) 전체 이력을 받아도 몇 초다.
+          fetch-depth: 0
+
+      - name: 표가 최신인지, 7일 넘게 진행중인 작업이 있는지
+        # 표가 어긋나면 실패한다. 오래된 진행중은 경고(주석)만 낸다. 남의 작업이
+        # 오래됐다고 상관없는 PR 을 빨갛게 만들면 안 되기 때문이다.
+        run: python3 Scripts/backlog.py --check
 
   conventions:
     name: 개발 규칙

@@ -142,7 +142,7 @@ check_schemas() {
 step "JSON Schema 최신" "alice schema emit Schemas 결과를 커밋하십시오." check_schemas
 
 # ── 6. 백로그 표 ───────────────────────────────────────────────────────────
-step "백로그 표" "Agents/README.md 의 표를 실제 상태에 맞추십시오." \
+step "백로그 표" "python Scripts/backlog.py --write 를 돌리고 커밋하십시오." \
   python Scripts/backlog.py --check
 
 # ── 결과 ───────────────────────────────────────────────────────────────────
