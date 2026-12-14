@@ -8,5 +8,7 @@
 *.jpg    binary
 *.wav    binary
 *.ogg    binary
+*.glb    binary
+*.vrm    binary
 *.fbx    binary
 *.mesh   binary
