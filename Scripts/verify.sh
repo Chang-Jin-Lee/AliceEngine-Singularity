@@ -142,8 +142,10 @@ check_schemas() {
 step "JSON Schema 최신" "alice schema emit Schemas 결과를 커밋하십시오." check_schemas
 
 # ── 6. 백로그 표 ───────────────────────────────────────────────────────────
-step "백로그 표" "Agents/README.md 의 표를 실제 상태에 맞추십시오." \
-  python Scripts/backlog.py --check
+# python3 로 부른다. macOS(12.3 이후)와 Ubuntu 기본 설치에는 `python` 이 없어, 이 단계가
+# 표와 상관없이 "command not found" 로 실패하고 엉뚱한 힌트(--write)를 냈다.
+step "백로그 표" "python3 Scripts/backlog.py --write 를 돌리고 커밋하십시오." \
+  python3 Scripts/backlog.py --check
 
 # ── 결과 ───────────────────────────────────────────────────────────────────
 if [ "$JSON" = "1" ]; then
