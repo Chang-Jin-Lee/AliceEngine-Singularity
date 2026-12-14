@@ -18,6 +18,12 @@ on:
     branches: [main]
   pull_request:
 
+# 토큰은 읽기만. 지금은 저장소 설정(기본 read)에 기대고 있었는데, 그 설정은 저장소 밖에
+# 있어 바뀌어도 diff 에 안 보인다. main 푸시 실행은 빌드·테스트 코드를 이 토큰과 같이 돌린다.
+# 쓰기가 필요한 잡이 생기면 그 잡에만 permissions 를 넓힌다.
+permissions:
+  contents: read
+
 jobs:
   build:
     name: ${{ matrix.os }}
