@@ -36,4 +36,15 @@ struct Skeleton {
 std::vector<math::Mat4> JointWorlds(const Skeleton& skeleton,
                                     std::span<const math::Vec4> rotationOverride);
 
+struct Model;        // Asset/Gltf.h (Gltf.h 가 이 헤더를 포함하므로 전방 선언)
+struct ModelVertex;
+
+/// 포즈로 다시 스키닝한다. outPerPrimitive[i] = model.primitives[i] 의 엔진 좌표 정점.
+///   J_k = inverseBind_k × World_k (행벡터),  p' = Σ w·(p × J) / Σw,  n' = 같은 식(방향만) 후 정규화.
+///   그 뒤 거울을 **마지막에 한 번**: vrm == 1(VRM 0.x) 이면 z, 아니면 x 를 뒤집는다.
+/// 비스킨 프리미티브(bindVertices 가 비었거나 skin != 0 — 스켈레톤은 skins[0] 만)는 구운 vertices 를 그대로 복사한다.
+/// 가중치 합이 0 인 정점은 바인드 위치를 그대로 거울만 한다. rotationOverride 는 JointWorlds 와 같은 규약.
+void SkinPose(const Model& model, std::span<const math::Vec4> rotationOverride,
+              std::vector<std::vector<ModelVertex>>& outPerPrimitive);
+
 } // namespace alice::asset
