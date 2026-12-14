@@ -1,0 +1,2 @@
+// expect: doc.json.unexpected_char
+{ "schema": "alice/material/1", "name": 'Steel' }

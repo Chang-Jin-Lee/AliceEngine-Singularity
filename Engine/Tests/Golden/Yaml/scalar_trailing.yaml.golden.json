@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/scalar_trailing.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.scalar_trailing",
+      "severity": "error",
+      "line": 3,
+      "column": 14,
+      "path": "",
+      "message": "따옴표 문자열 뒤에 남은 내용이 있다: plate",
+      "hint": "값 전체를 따옴표 안에 넣거나, 남은 부분을 지워라"
+    }
+  ]
+}

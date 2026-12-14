@@ -1,0 +1,7 @@
+# expect: schema.type_mismatch
+schema: alice/behavior/1
+name: Golden
+rules:
+  - when: physics.grounded
+    do:
+      - audio.play

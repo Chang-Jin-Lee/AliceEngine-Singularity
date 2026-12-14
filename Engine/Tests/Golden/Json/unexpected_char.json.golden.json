@@ -1,0 +1,32 @@
+{
+  "input": "Json/unexpected_char.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.unexpected_char",
+      "severity": "error",
+      "line": 2,
+      "column": 41,
+      "path": "",
+      "message": "값이 와야 할 자리에 ''' 가 있다",
+      "hint": "문자열은 겹따옴표로 감싸야 한다. JSON 에 홑따옴표는 없다"
+    },
+    {
+      "code": "doc.json.expected_separator",
+      "severity": "error",
+      "line": 2,
+      "column": 42,
+      "path": "",
+      "message": "',' 또는 '}}' 가 와야 한다. 'S' 를 만났다",
+      "hint": ""
+    },
+    {
+      "code": "doc.json.expected_key",
+      "severity": "error",
+      "line": 2,
+      "column": 43,
+      "path": "",
+      "message": "객체의 키가 와야 한다. 't' 를 만났다",
+      "hint": "JSON 의 키는 반드시 겹따옴표 문자열이다"
+    }
+  ]
+}

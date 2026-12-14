@@ -1,0 +1,14 @@
+{
+  "input": "Schema/type_mismatch_scalar_for_array.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.type_mismatch",
+      "severity": "error",
+      "line": 5,
+      "column": 13,
+      "path": "transform.position",
+      "message": "sequence 를 기대했는데 int 가 왔다",
+      "hint": "값 하나가 아니라 배열이 와야 한다. 예) [0, 0, 0]"
+    }
+  ]
+}

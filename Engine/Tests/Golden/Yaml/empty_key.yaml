@@ -1,0 +1,4 @@
+# expect: doc.parse.empty_key
+schema: alice/material/1
+name: Steel
+: pbr

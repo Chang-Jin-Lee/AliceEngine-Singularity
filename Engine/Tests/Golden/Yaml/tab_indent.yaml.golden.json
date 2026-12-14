@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/tab_indent.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.tab_indent",
+      "severity": "error",
+      "line": 5,
+      "column": 1,
+      "path": "",
+      "message": "들여쓰기에 탭이 있다",
+      "hint": "YAML 은 탭으로 들여쓸 수 없다. 공백 2칸을 쓰라"
+    }
+  ]
+}

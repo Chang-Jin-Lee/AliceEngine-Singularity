@@ -1,0 +1,23 @@
+{
+  "input": "Json/unexpected_end.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.unexpected_end",
+      "severity": "error",
+      "line": 2,
+      "column": 41,
+      "path": "",
+      "message": "값이 와야 할 자리에서 문서가 끝났다",
+      "hint": ""
+    },
+    {
+      "code": "doc.json.unterminated_object",
+      "severity": "error",
+      "line": 2,
+      "column": 1,
+      "path": "",
+      "message": "'{' 가 닫히지 않았다",
+      "hint": ""
+    }
+  ]
+}

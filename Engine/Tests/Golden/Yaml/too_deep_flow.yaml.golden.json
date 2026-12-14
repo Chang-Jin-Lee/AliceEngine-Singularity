@@ -1,0 +1,50 @@
+{
+  "input": "Yaml/too_deep_flow.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.too_deep",
+      "severity": "error",
+      "line": 5,
+      "column": 7,
+      "path": "",
+      "message": "플로우 중첩이 너무 깊다",
+      "hint": ""
+    },
+    {
+      "code": "doc.parse.flow_expected_separator",
+      "severity": "error",
+      "line": 5,
+      "column": 71,
+      "path": "",
+      "message": "',' 또는 ']' 가 와야 한다: '['",
+      "hint": "항목 사이에는 쉼표가 필요하다"
+    },
+    {
+      "code": "doc.parse.too_deep",
+      "severity": "error",
+      "line": 5,
+      "column": 7,
+      "path": "",
+      "message": "플로우 중첩이 너무 깊다",
+      "hint": ""
+    },
+    {
+      "code": "doc.parse.flow_expected_separator",
+      "severity": "error",
+      "line": 5,
+      "column": 72,
+      "path": "",
+      "message": "',' 또는 ']' 가 와야 한다: '['",
+      "hint": "항목 사이에는 쉼표가 필요하다"
+    },
+    {
+      "code": "doc.parse.flow_trailing",
+      "severity": "error",
+      "line": 5,
+      "column": 137,
+      "path": "",
+      "message": "플로우 컬렉션 뒤에 남은 내용이 있다: ]]",
+      "hint": "닫는 괄호 위치를 확인하라"
+    }
+  ]
+}

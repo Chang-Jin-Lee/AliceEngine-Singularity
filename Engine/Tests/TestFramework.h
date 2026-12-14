@@ -76,6 +76,11 @@ int RunAll(const std::string& filter, bool json);
 /// argv 를 해석해 RunAll 을 호출한다. main 에서 그대로 쓰면 된다.
 int Main(int argc, char** argv);
 
+/// --update-golden 이 주어졌는지. 골든 파일 테스트는 이때 기대값을 다시 쓴다.
+/// 왜 러너 플래그인가: 골든 갱신은 "지금 출력이 맞다"는 사람의 판단이다. 환경 변수처럼
+/// 셸에 남아 다음 실행까지 조용히 덮어쓰는 일이 없도록 명령줄에서만 켠다.
+bool UpdateGolden() noexcept;
+
 } // namespace alice::test
 
 // ── 매크로 ─────────────────────────────────────────────────────────────────

@@ -1,0 +1,4 @@
+# expect: doc.parse.flow_expected_colon
+schema: alice/actor/1
+name: Crate
+transform: { position }

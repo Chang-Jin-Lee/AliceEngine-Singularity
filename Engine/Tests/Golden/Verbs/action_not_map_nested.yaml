@@ -1,0 +1,14 @@
+# expect: verb.action_not_map
+# 일반 rules.do 에서는 스키마가 먼저 schema.type_mismatch 로 잡는다.
+# 스키마가 보지 않는 자유 맵(log.write 의 fields) 안의 do: 에서만 2차 검사까지 닿는다.
+schema: alice/behavior/1
+name: Golden
+variables: { hp: 3 }
+rules:
+  - when: physics.grounded
+    do:
+      - log.write:
+          event: gameplay.golden.nested
+          fields:
+            do:
+              - audio.play

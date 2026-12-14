@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/flow_expected_separator.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.flow_expected_separator",
+      "severity": "error",
+      "line": 4,
+      "column": 17,
+      "path": "",
+      "message": "',' 또는 ']' 가 와야 한다: '\"'",
+      "hint": "항목 사이에는 쉼표가 필요하다"
+    }
+  ]
+}
