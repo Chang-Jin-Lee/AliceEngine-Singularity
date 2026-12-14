@@ -227,6 +227,11 @@ def gates(wt: Path, test_filter: str) -> tuple[bool, str]:
     for args in ([f"--filter={test_filter}"] if test_filter else []) + [[]]:
         args = [args] if isinstance(args, str) else args
         code, out = sh([exe, *args], wt, timeout=900)
+        m = re.search(r"(\d+) passed, (\d+) failed", out)
+        if not code and args and (not m or int(m[1]) == 0):
+            # 필터에 걸린 테스트가 0개면 통과가 아니다 — 새 테스트 파일이 빌드에 안 들어간 것(S1 첫 시도에서 실제로 났다)
+            return False, (f"테스트 필터 '{test_filter}' 에 걸린 테스트가 0개다. 새 .cpp 를 Engine/CMakeLists.txt(소스)와 "
+                           "Engine/Tests/CMakeLists.txt(테스트)에 등록했는지 확인하라")
         if code:
             fails = re.findall(r"  FAIL .*?(?=\n  (?:ok|FAIL) |\Z)", out, re.S)
             return False, f"테스트 실패 ({' '.join(args) or '전체'}):\n" + "\n".join(fails)[-4000:]
