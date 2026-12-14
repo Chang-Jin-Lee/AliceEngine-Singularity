@@ -1,0 +1,10 @@
+# 합성 효과음 — 파일 애셋 없이 엔진이 만든다.
+schema: alice/sound/1
+name: Splat
+bus: sfx
+variations:
+  - synth:
+      wave: noise
+      freq: [400, 80]
+      duration: 0.45
+      volume: 0.6

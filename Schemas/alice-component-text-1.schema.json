@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "alice-component-text-1.schema.json",
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "description": "표시할 글. {식} / {식:.2f} / {식:d} 를 넣을 수 있다"
+    },
+    "anchor": {
+      "type": "string",
+      "enum": [
+        "topLeft",
+        "top",
+        "topRight",
+        "left",
+        "center",
+        "right",
+        "bottomLeft",
+        "bottom",
+        "bottomRight"
+      ],
+      "description": "기준 위치",
+      "default": "topLeft"
+    },
+    "offset": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "기준 위치에서 떨어진 픽셀 [x, y] (y 는 아래가 +)"
+    },
+    "size": {
+      "type": "number",
+      "description": "글자 높이(px)",
+      "default": 40.0
+    },
+    "align": {
+      "type": "string",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ],
+      "description": "가로 정렬",
+      "default": "left"
+    },
+    "color": {
+      "anyOf": [
+        {
+          "type": "string",
+          "x-alice-format": "color-hex",
+          "description": "16진 색상. 예) \"#ff8800\""
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      ],
+      "description": "색상. \"#rrggbb\" 문자열 또는 [r, g, b, a] 배열(0..1)",
+      "default": "#ffffff"
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "additionalProperties": false,
+  "title": "Text",
+  "description": "화면 글자(HUD). 1920×1080 가상 화면 기준으로 배치하고 창 크기에 맞춰 늘린다. {식} 은 매 프레임 값으로 바뀐다. 예) \"주문 {order + 1}/4\", 소수 자리: {timeLeft:.2f}",
+  "x-alice-schema-id": "alice/component/text/1"
+}

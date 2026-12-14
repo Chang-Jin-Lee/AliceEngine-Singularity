@@ -99,12 +99,22 @@ Step '샘플 콘텐츠' {
     & $alice check Samples 2>&1
 } 'alice check Samples 로 자세히 보십시오. 진단에 고치는 법이 붙어 있습니다.'
 
+Step '게임 콘텐츠' {
+    & $alice check Games 2>&1
+} 'alice check Games 로 자세히 보십시오. 진단에 고치는 법이 붙어 있습니다.'
+
+Step '개인 애셋 유출 검사' {
+    python Scripts/asset_guard.py 2>&1
+} 'CREDITS.md 에 출처를 적거나, 개인 애셋(D:/Perforce_Art 등)이면 git rm --cached 로 빼십시오.'
+
 # ── 4. 문서 정규화 ─────────────────────────────────────────────────────────
 if ($Fix) {
     & $alice fmt Samples | Out-Null
+    & $alice fmt Games | Out-Null
 }
 Step '문서 정규화' {
     & $alice fmt Samples --check 2>&1
+    if ($LASTEXITCODE -eq 0) { & $alice fmt Games --check 2>&1 }
 } 'alice fmt Samples 를 돌리고 커밋하십시오. (-Fix 로 자동 처리)'
 
 # ── 5. 생성물이 최신인지 ───────────────────────────────────────────────────

@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "alice-component-bind-1.schema.json",
+  "type": "object",
+  "properties": {
+    "position": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string",
+            "x-alice-format": "expression"
+          }
+        ]
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "위치 [x, y, z]"
+    },
+    "rotation": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string",
+            "x-alice-format": "expression"
+          }
+        ]
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "오일러 각(도)"
+    },
+    "scale": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string",
+            "x-alice-format": "expression"
+          }
+        ]
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "배율"
+    },
+    "target": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string",
+            "x-alice-format": "expression"
+          }
+        ]
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "카메라가 바라볼 점. camera 컴포넌트가 있을 때만"
+    },
+    "visible": {
+      "type": "string",
+      "x-alice-format": "expression",
+      "description": "보일지. 예) state == \"drive\""
+    },
+    "color": {
+      "type": "string",
+      "x-alice-format": "expression",
+      "description": "색 문자열을 내는 식. 예) math.select(danger, \"#ff4040\", \"#ffffff\")"
+    }
+  },
+  "additionalProperties": false,
+  "title": "Bind",
+  "description": "게임 상태를 화면에 잇는다. 각 칸은 수 또는 식이고 매 프레임 평가된다. 식은 씬의 모든 behavior 변수와 derive 값을 읽을 수 있다. 상태를 바꾸지는 않는다",
+  "examples": [
+    {
+      "position": [
+        "x",
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "x-alice-pitfalls": [
+    {
+      "wrong": "position: x",
+      "right": "position: [\"x\", 0, 0]",
+      "why": "위치는 항상 세 칸이다. 바꾸지 않는 칸은 숫자로 둔다"
+    }
+  ],
+  "x-alice-schema-id": "alice/component/bind/1"
+}

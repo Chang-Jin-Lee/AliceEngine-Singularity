@@ -89,6 +89,7 @@ SchemaPtr CameraComponent() {
         .Field("priority", B::Int(), "여러 카메라 중 우선순위. 큰 쪽이 이긴다")
             .Default(Value{static_cast<i64>(0)})
         .Field("clearColor", B::Color(), "배경색")
+        .Field("target", B::Vec3(), "바라볼 점. 있으면 transform.rotation 대신 이 점을 본다")
         .Pitfall("fieldOfView: 120",
                  "fieldOfView: 60",
                  "화각을 100도 이상으로 올리면 원근 왜곡이 심해지고 컬링 효율이 급락한다")
@@ -210,6 +211,61 @@ SchemaPtr AnimatorComponent() {
         .Build();
 }
 
+
+// ── 게임 실행(Play)용 컴포넌트 ────────────────────────────────────────────
+// 애셋 없이도 게임이 화면에서 읽히게 하는 기본 도형. 게임 이식의 첫 단계는 늘 이것이다.
+SchemaPtr PrimitiveComponent() {
+    return B::Map("alice/component/primitive/1")
+        .Title("Primitive")
+        .Describe("엔진이 코드로 만드는 기본 도형을 그린다. 크기는 transform.scale 로 정한다 (단위 도형 = 1m)")
+        .Field("shape", B::Enum({"cube", "sphere", "cylinder", "plane", "cone"}), "도형 종류").Require()
+        .Field("color", B::Color(), "기본 색").Default(Value{"#ffffff"})
+        .Build();
+}
+
+SchemaPtr BindExpr() {
+    // 숫자 그대로 또는 매 프레임 평가할 식.
+    return B::Union({B::Number(), B::Text(TextFormat::Expression)}).Build();
+}
+
+SchemaPtr BindComponent() {
+    Value example = Value::MakeMap();
+    example.Set("position", Value::MakeSeq({Value{"x"}, Value{0.0}, Value{0.0}}));
+    return B::Map("alice/component/bind/1")
+        .Title("Bind")
+        .Describe(
+            "게임 상태를 화면에 잇는다. 각 칸은 수 또는 식이고 매 프레임 평가된다. "
+            "식은 씬의 모든 behavior 변수와 derive 값을 읽을 수 있다. 상태를 바꾸지는 않는다")
+        .Field("position", B::Seq(BindExpr()).MinItems(3).MaxItems(3).Build(), "위치 [x, y, z]")
+        .Field("rotation", B::Seq(BindExpr()).MinItems(3).MaxItems(3).Build(), "오일러 각(도)")
+        .Field("scale", B::Seq(BindExpr()).MinItems(3).MaxItems(3).Build(), "배율")
+        .Field("target", B::Seq(BindExpr()).MinItems(3).MaxItems(3).Build(),
+               "카메라가 바라볼 점. camera 컴포넌트가 있을 때만")
+        .Field("visible", B::Text(TextFormat::Expression), "보일지. 예) state == \"drive\"")
+        .Field("color", B::Text(TextFormat::Expression),
+               "색 문자열을 내는 식. 예) math.select(danger, \"#ff4040\", \"#ffffff\")")
+        .Example(std::move(example))
+        .Pitfall("position: x", "position: [\"x\", 0, 0]", "위치는 항상 세 칸이다. 바꾸지 않는 칸은 숫자로 둔다")
+        .Build();
+}
+
+SchemaPtr TextComponent() {
+    return B::Map("alice/component/text/1")
+        .Title("Text")
+        .Describe(
+            "화면 글자(HUD). 1920×1080 가상 화면 기준으로 배치하고 창 크기에 맞춰 늘린다. "
+            "{식} 은 매 프레임 값으로 바뀐다. 예) \"주문 {order + 1}/4\", 소수 자리: {timeLeft:.2f}")
+        .Field("text", B::String(), "표시할 글. {식} / {식:.2f} / {식:d} 를 넣을 수 있다").Require()
+        .Field("anchor", B::Enum({"topLeft", "top", "topRight", "left", "center", "right",
+                                  "bottomLeft", "bottom", "bottomRight"}),
+               "기준 위치").Default(Value{"topLeft"})
+        .Field("offset", B::Vec2(), "기준 위치에서 떨어진 픽셀 [x, y] (y 는 아래가 +)")
+        .Field("size", B::Float(), "글자 높이(px)").Default(Value{40.0})
+        .Field("align", B::Enum({"left", "center", "right"}), "가로 정렬").Default(Value{"left"})
+        .Field("color", B::Color(), "글자 색").Default(Value{"#ffffff"})
+        .Build();
+}
+
 // ── 행동(스크립트 대체) ────────────────────────────────────────────────────
 SchemaPtr Action() {
     // 동작 하나. { "<동사>": { 인자... } } 형태의 맵이다.
@@ -249,8 +305,17 @@ SchemaPtr Behavior() {
         .Field("schema", SchemaField(), "항상 alice/behavior/1").Require()
         .Field("name", Name(), "이 행동 묶음의 이름").Require()
         .Field("rules", B::Seq(Rule()).MinItems(1).Build(), "규칙 목록").Require()
-        .Field("variables", B::Map().AllowExtraFields(B::Number()).Build(),
-               "이 행동이 쓰는 지역 변수와 초깃값")
+        .Field("variables",
+               B::Map().AllowExtraFields(B::Union({B::Number(), B::Bool(), B::String()}).Build()).Build(),
+               "상태 변수와 초깃값(수·참거짓·문자열). 게임을 실행하면 씬의 모든 behavior 가 공유한다")
+        .Field("derive", B::Map().AllowExtraFields(B::Text(TextFormat::Expression)).Build(),
+               "매 틱 다시 계산하는 값. 이름: 식. 변수·입력·시간·다른 derive 를 읽는다. "
+               "의존 순서는 엔진이 정한다. 상태를 바꾸지 않으므로 규칙 순서와 무관하다")
+        .Field("tables",
+               B::Map().AllowExtraFields(
+                   B::Seq(B::Map().AllowExtraFields(
+                       B::Union({B::Number(), B::Bool(), B::String()}).Build()).Build()).Build()).Build(),
+               "고정 데이터 표. 이름: [행, ...]. 식에서 table.get(\"표\", 행, \"열\") 로 읽는다")
         .Example(std::move(example))
         .Pitfall("do: audio.play",
                  "do:\n  - audio.play: { sound: ... }",
@@ -274,6 +339,9 @@ SchemaPtr Components() {
         .Field("audioSource", B::Ref("alice/component/audioSource/1").Build())
         .Field("particles",   B::Ref("alice/component/particles/1").Build())
         .Field("animator",    B::Ref("alice/component/animator/1").Build())
+        .Field("primitive",   B::Ref("alice/component/primitive/1").Build())
+        .Field("bind",        B::Ref("alice/component/bind/1").Build())
+        .Field("text",        B::Ref("alice/component/text/1").Build())
         .Build();
 }
 
@@ -486,9 +554,23 @@ SchemaPtr Effect() {
 }
 
 // ── 사운드 ─────────────────────────────────────────────────────────────────
+SchemaPtr SynthTone() {
+    // 파일 없이 엔진이 만드는 짧은 효과음. 첫 이식 단계에서 소리가 '있다'는 신호를 바로 준다.
+    return B::Map()
+        .Title("Synth Tone")
+        .Describe("엔진이 합성하는 효과음. 주파수가 start→end 로 미끄러지고 attack/decay 로 감싼다")
+        .Field("wave", B::Enum({"sine", "square", "triangle", "saw", "noise"}), "파형").Default(Value{"sine"})
+        .Field("freq", B::Vec2(), "시작·끝 주파수(Hz) [start, end]").Require()
+        .Field("duration", B::Float(), "길이(초)").Default(Value{0.15}).Range(0.01, 5.0)
+        .Field("attack", B::Float(), "커지는 시간(초)").Default(Value{0.005}).Min(0.0)
+        .Field("volume", B::Float(), "0..1").Default(Value{0.6}).Range(0.0, 1.0)
+        .Build();
+}
+
 SchemaPtr SoundVariation() {
     return B::Map()
-        .Field("asset", AssetRef(), "오디오 파일 경로").Require()
+        .Field("asset", AssetRef(), "오디오 파일 경로 (wav). synth 와 둘 중 하나")
+        .Field("synth", SynthTone(), "파일 대신 합성음. asset 과 둘 중 하나")
         .Field("weight", B::Float(), "선택 확률 가중치").Default(Value{1.0})
         .Build();
 }
@@ -583,6 +665,12 @@ SchemaPtr Project() {
                        .Default(Value{"off"})
                    .Build(),
                "렌더링 설정")
+        .Field("simulation", B::Map()
+                   .Title("Simulation Settings")
+                   .Field("tickRate", B::Int(), "고정 스텝 주파수(Hz). 게임 판정은 렌더 프레임과 무관하게 이 간격으로 돈다")
+                       .Default(Value{static_cast<i64>(60)})
+                   .Build(),
+               "게임 실행 설정")
         .Field("budgets", B::Map().AllowExtraFields(B::Number()).Build(),
                "프로파일러 존별 프레임 예산(밀리초). 넘으면 구조화 로그가 나간다. "
                "예) { Frame: 16.6, Render: 8.0, Physics: 2.0 }")
@@ -603,6 +691,22 @@ SchemaPtr Project() {
         .Build();
 }
 
+// ── 로컬 애셋 매핑 ─────────────────────────────────────────────────────────
+// 개인 애셋 원본을 그 PC 에서만 쓰게 하는 매핑. 이 문서 자체도 커밋하지 않는다(.gitignore).
+SchemaPtr LocalAssets() {
+    return B::Map("alice/local-assets/1")
+        .Title("Local Assets")
+        .Describe(
+            "게임 문서의 논리 애셋 이름을 이 PC 의 파일로 바꾼다. 파일이 있으면 그것을, 없으면 게임 폴더 "
+            "Assets/ 의 공개 대체물을 쓴다. Games/LocalAssets.yaml 로 두며 저장소에 올리지 않는다")
+        .Field("schema", SchemaField(), "항상 alice/local-assets/1").Require()
+        .Field("roots", B::Map().AllowExtraFields(B::String()).Build(),
+               "경로 앞부분의 별명. 예) { art: D:/Perforce_Art } → \"{art}/...\"")
+        .Field("assets", B::Map().AllowExtraFields(B::String()).Build(),
+               "논리 이름: 이 PC 의 파일 경로").Require()
+        .Build();
+}
+
 } // namespace
 
 void RegisterCoreSchemas(Registry& registry) {
@@ -617,6 +721,9 @@ void RegisterCoreSchemas(Registry& registry) {
     registry.Register(AudioSourceComponent());
     registry.Register(ParticlesComponent());
     registry.Register(AnimatorComponent());
+    registry.Register(PrimitiveComponent());
+    registry.Register(BindComponent());
+    registry.Register(TextComponent());
 
     // 최상위 문서 타입 — 파일 하나가 되는 것들.
     registry.Register(Project());
@@ -629,6 +736,7 @@ void RegisterCoreSchemas(Registry& registry) {
     registry.Register(Sound());
     registry.Register(PhysicsMaterial());
     registry.Register(InputMap());
+    registry.Register(LocalAssets());
 }
 
 } // namespace alice::schema

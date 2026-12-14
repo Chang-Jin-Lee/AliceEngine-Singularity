@@ -126,6 +126,17 @@ ALICE_TEST(RoundTrip, EmptyCollections) {
         "  inner_seq: []\n");
 }
 
+// 한 줄로 접힌 맵({ ... }) 안의 문자열에 쉼표·괄호가 있으면 구분자로 읽히면 안 된다.
+// PuddingBrake 씬의 `bind: { color: math.select(a, "#x", "#y") }` 가 fmt 뒤 깨졌던 회귀.
+ALICE_TEST(RoundTrip, FlowMapStringWithCommasAndBrackets) {
+    CHECK_YAML_ROUNDTRIP(
+        "bind:\n"
+        "  color: math.select(order % 2 == 0, \"#7fb3e6\", \"#c99ae0\")\n"
+        "other:\n"
+        "  a: f([1, 2])\n"
+        "  b: \"{x}\"\n");
+}
+
 ALICE_TEST(RoundTrip, MultilineStrings) {
     CHECK_YAML_ROUNDTRIP(
         "description: |\n"

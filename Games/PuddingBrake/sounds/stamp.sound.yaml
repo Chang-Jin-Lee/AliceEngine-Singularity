@@ -1,0 +1,10 @@
+# 합성 효과음 — 파일 애셋 없이 엔진이 만든다.
+schema: alice/sound/1
+name: Stamp
+bus: sfx
+variations:
+  - synth:
+      wave: square
+      freq: [660, 1320]
+      duration: 0.18
+      volume: 0.35

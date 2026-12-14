@@ -79,6 +79,19 @@
       "title": "Renderer Settings",
       "description": "렌더링 설정"
     },
+    "simulation": {
+      "type": "object",
+      "properties": {
+        "tickRate": {
+          "type": "integer",
+          "description": "고정 스텝 주파수(Hz). 게임 판정은 렌더 프레임과 무관하게 이 간격으로 돈다",
+          "default": 60
+        }
+      },
+      "additionalProperties": false,
+      "title": "Simulation Settings",
+      "description": "게임 실행 설정"
+    },
     "budgets": {
       "type": "object",
       "properties": {},

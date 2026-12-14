@@ -36,6 +36,9 @@ void CollectLocals(const Value& root, SymbolTable& table) {
     if (const Value* params = root.Find("parameters")) {
         for (const MapEntry& e : params->Entries()) table.AddLocal(e.key);
     }
+    if (const Value* der = root.Find("derive")) {
+        for (const MapEntry& e : der->Entries()) table.AddLocal(e.key);
+    }
 }
 
 class Walker {
@@ -51,14 +54,22 @@ public:
             for (const MapEntry& e : value.Entries()) {
                 const std::string childPath = JoinPath(path, e.key);
 
-                if (e.key == "when" && e.value.IsString()) {
+                if ((e.key == "when" || e.key == "expr") && e.value.IsString()) {
                     CheckWhen(e.value, childPath);
+                    continue;
+                }
+                if (e.key == "derive" && e.value.IsMap() && path.empty()) {
+                    for (const MapEntry& d : e.value.Entries()) {
+                        if (d.value.IsString()) CheckWhen(d.value, JoinPath(childPath, d.key));
+                    }
                     continue;
                 }
                 if (e.key == "do" && e.value.IsSeq()) {
                     for (usize i = 0; i < e.value.Size(); ++i) {
                         CheckAction(e.value.At(i), m_verbs, m_schemas, m_diags,
                                     IndexPath(childPath, i), m_options);
+                        // 동사 인자 속의 식(var.compute 의 expr)도 같은 심볼표로 본다.
+                        Walk(e.value.At(i), IndexPath(childPath, i));
                     }
                     continue;
                 }

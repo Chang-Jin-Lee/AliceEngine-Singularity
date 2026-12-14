@@ -1,0 +1,21 @@
+# 키보드·패드 모두 같은 행동 이름으로 들어온다. 규칙은 키가 아니라 이름을 읽는다.
+schema: alice/input/1
+name: PuddingBrake
+actions:
+  - name: Drive
+    type: button
+    bindings:
+      - key.space
+      - mouse.left
+      - gamepad.a
+  - name: Retry
+    type: button
+    bindings:
+      - key.r
+      - key.enter
+      - gamepad.a
+  - name: Pause
+    type: button
+    bindings:
+      - key.escape
+      - gamepad.menu

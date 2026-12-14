@@ -1,12 +1,11 @@
 # 이 파일을 같은 폴더에 LocalAssets.yaml 로 복사하면, 그 PC 에서만 개인 애셋 원본을 씁니다.
 # LocalAssets.yaml 은 .gitignore 에 있고 Scripts/asset_guard.py 가 커밋을 막습니다.
-#
+
 # 게임 문서는 애셋을 논리 이름(예: characters/server)으로 가리킵니다.
 # 여기에 그 이름의 로컬 경로가 있고 파일이 있으면 그것을, 없으면 게임 폴더 Assets/ 의
 # 공개 대체물(CREDITS.md 에 출처가 있는 것)을 씁니다.
 schema: alice/local-assets/1
-roots:
-  art: D:/Perforce_Art
+roots: { art: D:/Perforce_Art }
 assets:
   # 논리 이름: 경로 (roots 의 이름을 {art} 처럼 쓸 수 있다)
   characters/server: "{art}/AstraCharacter/Alice_Uniform.vrm"

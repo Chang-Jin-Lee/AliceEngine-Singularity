@@ -1,0 +1,15 @@
+# PUDDING BRAKE! (푸딩 급제동!) — MiniGameMatome/PuddingBrake/DESIGN.md 를 이 엔진으로 옮긴 것.
+# 게임 로직 전부가 behaviors/course.behavior.yaml 에 있다. C++ 코드는 없다.
+schema: alice/project/1
+name: PuddingBrake
+version: 0.1.0
+startScene: scenes/a1.scene.yaml
+contentRoot: .
+simulation: { tickRate: 60 }
+renderer:
+  backend: auto
+  vsync: true
+  targetFrameRate: 60
+  resolution: [1600, 900]
+platforms:
+  - windows

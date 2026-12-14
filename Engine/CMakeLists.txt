@@ -84,6 +84,20 @@ alice_module(Alice.Verbs
         Verbs/CoreVerbs.cpp
 )
 
+# ── Play ────────────────────────────────────────────────────────────────────
+# 게임 폴더를 읽어 규칙으로 굴리는 실행기. 그래픽 API 를 모른다 — 프레임 데이터만 낸다.
+# 그래서 헤드리스(리플레이 테스트, CI)와 창 플레이어가 같은 코드로 판정한다.
+alice_module(Alice.Play
+    FOLDER "Engine"
+    DEPS Alice.Verbs
+    SOURCES
+        Foundation/Math.h
+        Play/Eval.h
+        Play/Eval.cpp
+        Play/Game.h
+        Play/Game.cpp
+)
+
 # ── RHI ─────────────────────────────────────────────────────────────────────
 # 백엔드 중립 그래픽 인터페이스.
 add_subdirectory(RHI)

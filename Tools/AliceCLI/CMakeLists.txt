@@ -12,10 +12,12 @@ alice_executable(alice
         Commands.h
         Commands_Doc.cpp
         Commands_Info.cpp
+        Commands_Play.cpp
     DEPS
         Alice.Foundation
         Alice.Doc
         Alice.Schema
         Alice.Verbs
         Alice.RHI
+        Alice.Play
 )

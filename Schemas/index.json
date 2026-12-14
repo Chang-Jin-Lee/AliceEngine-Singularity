@@ -1,7 +1,7 @@
 {
   "engine": "AliceEngine-Singularity",
   "dialect": "https://json-schema.org/draft/2020-12/schema",
-  "count": 20,
+  "count": 24,
   "schemas": [
     {
       "id": "alice/actor/1",
@@ -22,7 +22,7 @@
       "file": "alice-behavior-1.schema.json",
       "title": "Behavior",
       "description": "액터의 동작을 규칙으로 적는다. **이 엔진에는 게임플레이 스크립트 언어가 없다.** 언리얼의 C++/블루프린트, 유니티의 C# 이 있던 자리를 이 문서가 대신한다. 규칙은 선언적이고, 순서에 의존하지 않으며, 조건이 참이 될 때만 실행된다",
-      "fields": 4
+      "fields": 6
     },
     {
       "id": "alice/component/animator/1",
@@ -39,11 +39,18 @@
       "fields": 8
     },
     {
+      "id": "alice/component/bind/1",
+      "file": "alice-component-bind-1.schema.json",
+      "title": "Bind",
+      "description": "게임 상태를 화면에 잇는다. 각 칸은 수 또는 식이고 매 프레임 평가된다. 식은 씬의 모든 behavior 변수와 derive 값을 읽을 수 있다. 상태를 바꾸지는 않는다",
+      "fields": 6
+    },
+    {
       "id": "alice/component/camera/1",
       "file": "alice-component-camera-1.schema.json",
       "title": "Camera",
       "description": "장면을 촬영한다. priority 가 가장 높은 카메라가 화면을 담당한다",
-      "fields": 7
+      "fields": 8
     },
     {
       "id": "alice/component/character2d/1",
@@ -81,11 +88,25 @@
       "fields": 3
     },
     {
+      "id": "alice/component/primitive/1",
+      "file": "alice-component-primitive-1.schema.json",
+      "title": "Primitive",
+      "description": "엔진이 코드로 만드는 기본 도형을 그린다. 크기는 transform.scale 로 정한다 (단위 도형 = 1m)",
+      "fields": 2
+    },
+    {
       "id": "alice/component/rigidbody/1",
       "file": "alice-component-rigidbody-1.schema.json",
       "title": "Rigidbody",
       "description": "물리 시뮬레이션에 참여한다. Collider 가 함께 있어야 의미가 있다",
       "fields": 8
+    },
+    {
+      "id": "alice/component/text/1",
+      "file": "alice-component-text-1.schema.json",
+      "title": "Text",
+      "description": "화면 글자(HUD). 1920×1080 가상 화면 기준으로 배치하고 창 크기에 맞춰 늘린다. {식} 은 매 프레임 값으로 바뀐다. 예) \"주문 {order + 1}/4\", 소수 자리: {timeLeft:.2f}",
+      "fields": 6
     },
     {
       "id": "alice/component/transform/1",
@@ -109,6 +130,13 @@
       "fields": 3
     },
     {
+      "id": "alice/local-assets/1",
+      "file": "alice-local-assets-1.schema.json",
+      "title": "Local Assets",
+      "description": "게임 문서의 논리 애셋 이름을 이 PC 의 파일로 바꾼다. 파일이 있으면 그것을, 없으면 게임 폴더 Assets/ 의 공개 대체물을 쓴다. Games/LocalAssets.yaml 로 두며 저장소에 올리지 않는다",
+      "fields": 3
+    },
+    {
       "id": "alice/material/1",
       "file": "alice-material-1.schema.json",
       "title": "Material",
@@ -127,7 +155,7 @@
       "file": "alice-project-1.schema.json",
       "title": "Project",
       "description": "프로젝트 전체 설정. 엔진이 가장 먼저 읽는 문서다",
-      "fields": 9
+      "fields": 10
     },
     {
       "id": "alice/scene/1",

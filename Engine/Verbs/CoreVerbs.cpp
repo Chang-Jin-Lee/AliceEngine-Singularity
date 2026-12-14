@@ -310,6 +310,18 @@ void RegisterFlowVerbs(VerbRegistry& r) {
         "그 규칙이 있어야 규칙들의 평가 순서가 결과에 영향을 주지 않는다";
     r.Register(std::move(setVar));
 
+    Verb compute = Make("var.compute", "식의 값을 변수에 넣는다",
+        B::Map()
+            .Field("name", B::Text(TextFormat::Identifier), "변수 이름").Require()
+            .Field("expr", B::Text(TextFormat::Expression),
+                   "새 값을 내는 식. 같은 틱의 다른 규칙과 같은 스냅샷을 읽는다").Require()
+            .Build(),
+        {"flow"}, Verb::Cost::Trivial);
+    compute.description =
+        "식은 규칙의 when 과 같은 순간(틱 시작 스냅샷 + derive)에 평가되고, 적용은 그 뒤에 한다. "
+        "그래서 x 와 v 를 같은 틱에 갱신해도 서로의 새 값을 보지 않는다";
+    r.Register(std::move(compute));
+
     r.Register(Make("var.add", "숫자 변수에 값을 더한다",
         B::Map()
             .Field("name", B::Text(TextFormat::Identifier), "변수 이름").Require()
@@ -446,6 +458,11 @@ void RegisterCoreSymbols(SymbolTable& t) {
     t.AddFunction("math.ceil", 1, 1, "int", "올림");
     t.AddFunction("math.round", 1, 1, "int", "반올림");
     // random 은 결정적이지 않다. 리플레이가 필요한 곳에서는 쓰지 말라고 설명에 못 박는다.
+    t.AddFunction("math.select", 3, 3, "any", "조건이 참이면 둘째, 아니면 셋째 값");
+    t.AddFunction("math.clamp01", 1, 1, "float", "값을 [0, 1] 안으로 자른다");
+    t.AddFunction("math.sign", 1, 1, "float", "부호(-1, 0, 1)");
+    t.AddFunction("table.get", 3, 3, "any", "behavior tables 의 값. table.get(\"표\", 행(0부터), \"열\")");
+    t.AddFunction("table.count", 1, 1, "int", "표의 행 수");
     t.AddFunction("math.random", 0, 2, "float",
                   "난수. 인자 없으면 0..1, 둘이면 그 범위. **비결정적이라 리플레이가 어긋난다**");
 
