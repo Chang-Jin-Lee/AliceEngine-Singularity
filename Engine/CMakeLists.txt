@@ -129,7 +129,7 @@ endif()
 # 백엔드 중립 그래픽 인터페이스.
 add_subdirectory(RHI)
 
-# SID-02 implements World/registry; render extraction and rules remain declarations.
+# SID-02 implements World/registry, SID-03 the scene loader; render extraction and rules remain declarations.
 # Compile each public header even with ALICE_BUILD_TESTS=OFF.
 set(alice_runtime_headers
     Runtime/RuntimeTypes.h
@@ -139,6 +139,8 @@ set(alice_runtime_headers
     Runtime/RenderExtraction.h
     Runtime/Rules.h
     Runtime/Physics/Platformer.h
+    Runtime/Scene/Components.h
+    Runtime/Scene/SceneLoader.h
     Runtime/Engine/FrameLoop.h
 )
 alice_module(Alice.Runtime
@@ -152,6 +154,8 @@ alice_module(Alice.Runtime
         Runtime/ECS/NativePool.h
         Runtime/ECS/NativePool.cpp
         Runtime/ECS/World.cpp
+        Runtime/Scene/Components.cpp
+        Runtime/Scene/SceneLoader.cpp
 )
 set(alice_runtime_probes)
 foreach(header IN LISTS alice_runtime_headers)
