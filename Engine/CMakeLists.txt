@@ -94,15 +94,18 @@ alice_module(Alice.Asset
 # ── Play ────────────────────────────────────────────────────────────────────
 # 게임 폴더를 읽어 규칙으로 굴리는 실행기. 그래픽 API 를 모른다 — 프레임 데이터만 낸다.
 # 그래서 헤드리스(리플레이 테스트, CI)와 창 플레이어가 같은 코드로 판정한다.
+# Driver 는 창 플레이어의 한 프레임을 Runtime FrameLoop 위에 얹는다(아래 Alice.Runtime 정의).
 alice_module(Alice.Play
     FOLDER "Engine"
-    DEPS Alice.Verbs Alice.Asset
+    DEPS Alice.Verbs Alice.Asset Alice.Runtime
     SOURCES
         Foundation/Math.h
         Play/Eval.h
         Play/Eval.cpp
         Play/Game.h
         Play/Game.cpp
+        Play/Driver.h
+        Play/Driver.cpp
 )
 
 # ── Audio / Render (플레이어용) ─────────────────────────────────────────────
@@ -134,12 +137,14 @@ set(alice_runtime_headers
     Runtime/RenderExtraction.h
     Runtime/Rules.h
     Runtime/Physics/Platformer.h
+    Runtime/Engine/FrameLoop.h
 )
 alice_module(Alice.Runtime
     FOLDER "Engine"
     DEPS Alice.Verbs
     SOURCES ${alice_runtime_headers}
         Runtime/Physics/Platformer.cpp
+        Runtime/Engine/FrameLoop.cpp
         Runtime/ECS/Support.h
         Runtime/ECS/ComponentRegistry.cpp
         Runtime/ECS/NativePool.h

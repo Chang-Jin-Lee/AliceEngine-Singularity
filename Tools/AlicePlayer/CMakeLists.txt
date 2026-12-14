@@ -3,7 +3,7 @@
 alice_executable(AlicePlayer
     FOLDER "Tools"
     SOURCES Main.cpp
-    DEPS Alice.Play Alice.Render Alice.Audio user32 shell32 xinput
+    DEPS Alice.Play Alice.Runtime Alice.Render Alice.Audio user32 shell32 xinput
 )
 # 더블클릭으로 켤 때 콘솔 창이 뜨지 않게 GUI 앱으로 만들되, 진입점은 main 을 그대로 쓴다.
 set_target_properties(AlicePlayer PROPERTIES WIN32_EXECUTABLE TRUE)

@@ -674,8 +674,10 @@ SchemaPtr Project() {
                        .Default(Value{static_cast<i64>(60)})
                    .Build(),
                "게임 실행 설정")
-        .Field("budgets", B::Map().AllowExtraFields(B::Number()).Build(),
-               "프로파일러 존별 프레임 예산(밀리초). 넘으면 구조화 로그가 나간다. "
+        // 하한 0.001ms(1µs): 0 이하 예산은 매 프레임 초과라 로그가 잡음이 된다. 런타임
+        // (Runtime/Engine/FrameLoop.cpp kMinBudgetMs)과 같은 값이어야 check 와 플레이어가 같은 판정을 낸다.
+        .Field("budgets", B::Map().AllowExtraFields(B::Scalar(Type::Number).Min(0.001).Build()).Build(),
+               "프로파일러 존별 프레임 예산(밀리초, 0.001 이상). 넘으면 구조화 로그가 나간다. "
                "예) { Frame: 16.6, Render: 8.0, Physics: 2.0 }")
         .Field("logging", B::Map()
                    .Title("Logging Settings")
