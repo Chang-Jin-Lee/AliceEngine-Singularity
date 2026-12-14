@@ -134,12 +134,14 @@ set(alice_runtime_headers
     Runtime/RenderExtraction.h
     Runtime/Rules.h
     Runtime/Physics/Platformer.h
+    Runtime/Engine/FrameLoop.h
 )
 alice_module(Alice.Runtime
     FOLDER "Engine"
     DEPS Alice.Verbs
     SOURCES ${alice_runtime_headers}
         Runtime/Physics/Platformer.cpp
+        Runtime/Engine/FrameLoop.cpp
         Runtime/ECS/Support.h
         Runtime/ECS/ComponentRegistry.cpp
         Runtime/ECS/NativePool.h
