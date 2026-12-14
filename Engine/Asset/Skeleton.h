@@ -1,34 +1,39 @@
 // SPDX-License-Identifier: MIT
+// AliceEngine-Singularity — Asset/Skeleton.h
+//
+// 런타임 스켈레톤: 관절마다 부모 인덱스, 바인드 지역 TRS, 역바인드 행렬.
+// 행렬은 엔진 규약(행 우선 저장, 행벡터 v * M)을 따른다.
 #pragma once
 
 #include <map>
-#include <string>
 #include <span>
+#include <string>
 #include <vector>
 
-#include "Foundation/Core.h"   // i32 — 확신 없음, 실제 정의에 맞춰 조정
-#include "Foundation/Math.h"   // math::Vec3/Vec4/Mat4
+#include "Foundation/Core.h"   // alice::i32
+#include "Foundation/Math.h"   // alice::math::Vec3/Vec4/Mat4
 
 namespace alice::asset {
 
 struct Joint {
-    i32 parent = -1;          // -1 = 루트(월드 원점 = 지역 행렬 그대로)
-    math::Vec3 t{0, 0, 0};    // Translation(행벡터·행우진 convention)
-    math::Vec4 r{0, 0, 0, 1}; // Rotation quaternion (x, y, z, w)
-    math::Vec3 s{1, 1, 1};    // Scale
-    math::Mat4 inverseBind;   // glTF inverse bind — 월드 계산은 쓰지 않으나 보존
+    i32 parent = -1;          // -1 = 루트
+    math::Vec3 t{0, 0, 0};    // 이동
+    math::Vec4 r{0, 0, 0, 1}; // 회전 쿼터니언 (x, y, z, w)
+    math::Vec3 s{1, 1, 1};    // 크기
+    math::Mat4 inverseBind;   // 역바인드(월드 계산에는 쓰지 않는다)
 };
 
 struct Skeleton {
     std::vector<Joint> joints;
-    std::map<std::string, i32> humanoid;
+    std::map<std::string, i32> humanoid; // 휴머노이드 뼈 이름 → 관절 인덱스
 };
 
-//关节(관절)의 월드 행렬을 반복문으로 계산한다(재귀 금지, 부모 사슬은 명시 스택).
-//  지역 = Scale·RotationQuat(r)·Translation(t),  월드 = 지역 × 부모월드.
-// rotationOverride가 비어 있지 않으면关节 i의 r 대신 override[i]를 쓴다
-// (override가 w==0이고 xyz==0이면 덮어쓰지 않음 = identity marker).
-// 순환이면 그 关节은 地域(local) 행렬만 쓴다.
-std::vector<math::Mat4> JointWorlds(const Skeleton&, std::span<const math::Vec4> rotationOverride);
+/// 관절 월드 행렬을 반복문으로 계산한다(재귀 없음, 부모 사슬은 명시 스택).
+///   지역 = Scale(s) · RotationQuat(r) · Translation(t),  월드 = 지역 × 부모월드.
+/// rotationOverride 가 비어 있지 않으면 관절 i 의 r 대신 rotationOverride[i] 를 쓴다.
+/// 단 (0,0,0,0) 은 "덮어쓰지 않음" 표시다. 부모가 자식보다 뒤에 와도 된다.
+/// 부모 사슬이 순환하면 그 관절의 월드는 지역 행렬만 쓴다.
+std::vector<math::Mat4> JointWorlds(const Skeleton& skeleton,
+                                    std::span<const math::Vec4> rotationOverride);
 
 } // namespace alice::asset

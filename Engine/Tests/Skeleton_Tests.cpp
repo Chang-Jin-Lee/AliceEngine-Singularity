@@ -1,65 +1,68 @@
 // SPDX-License-Identifier: MIT
-#include "Skeleton.h"
-#include "TestFramework.h"   // ALICE_TEST / ALICE_CHECK / ALICE_REQUIRE
+// 런타임 스켈레톤 — 관절 월드 계산(반복문).
+#include "TestFramework.h"
+
+#include "Asset/Skeleton.h"
 #include "Foundation/Math.h"
 
-// (1) 2관절, 부모는 Y축 90° 회전·자식은 t=(1,0,0) → 자식 地域(월드) 原点(원점) = (0,0,-1)
-ALICE_TEST(SkeletonTwoJoints) {
-    alice::asset::Skeleton sk;
-    sk.joints.resize(2);
-    sk.joints[0].parent = -1;          // 루트: Y축 90° 회전
-    sk.joints[0].r      = math::Vec4{0.70710678f, 0.70710678f, 0.0f, 0.0f}; // 90° around Y (x,y,z,w)
-    sk.joints[1].parent = 0;           // 자식: t=(1,0,0)
-    sk.joints[1].t      = math::Vec3{1, 0, 0};
+#include <cmath>
+#include <vector>
 
-    const std::vector<math::Mat4> worlds = alice::asset::JointWorlds(sk, {});
+using namespace alice;
 
-    // 자식 地域(월드) 原点(원점) = 자식 로컬 원점(0,0,0) × 자식 地域(월드)
-    const math::Vec3 p{0, 0, 0};
-    const math::Vec3 origin = p × worlds[1];   // 확신 없음 — Vec3×Mat4 API에 맞춰 조정
-    ALICE_CHECK(math::AlmostEqual(origin, math::Vec3{0, 0, -1})); // 확신 없음 —AlmostEqual에 맞춰 조정
+namespace {
+
+constexpr float kHalfSqrt2 = 0.70710678f;
+
+bool Near(const math::Vec3& a, const math::Vec3& b, float eps = 1e-5f) {
+    return std::fabs(a.x - b.x) < eps && std::fabs(a.y - b.y) < eps && std::fabs(a.z - b.z) < eps;
 }
 
-// (2) 부모 索引(인덱스)가 자식보다  큰(大) 순서에서도 같은 结果(결과)
-ALICE_TEST(SkeletonParentAfterChild) {
-    alice::asset::Skeleton sk;
+/// 부모(Y축 90°) + 자식(t = (1,0,0)). parentIndex/childIndex 로 배열 순서를 바꾼다.
+asset::Skeleton TwoJoints(i32 parentIndex, i32 childIndex) {
+    asset::Skeleton sk;
     sk.joints.resize(2);
-    sk.joints[0].parent = 1;           // 자식 索引(인덱스) 0 < 부모 索引(인덱스) 1
-    sk.joints[0].r      = math::Vec4{0, 0, 0, 1}; // 자식: identity
-    sk.joints[0].t      = math::Vec3{1, 0, 0};
-    sk.joints[1].parent = -1;          // 루트: Y축 90° 회전
-    sk.joints[1].r      = math::Vec4{0.70710678f, 0.70710678f, 0.0f, 0.0f};
-
-    const std::vector<math::Mat4> worlds = alice::asset::JointWorlds(sk, {});
-
-    const math::Vec3 p{0, 0, 0};
-    const math::Vec3 origin = p × worlds[0];
-    ALICE_CHECK(math::AlmostEqual(origin, math::Vec3{0, 0, -1}));
+    asset::Joint& parent = sk.joints[static_cast<usize>(parentIndex)];
+    asset::Joint& child = sk.joints[static_cast<usize>(childIndex)];
+    parent.parent = -1;
+    parent.r = {0.0f, kHalfSqrt2, 0.0f, kHalfSqrt2};
+    child.parent = parentIndex;
+    child.t = {1, 0, 0};
+    return sk;
 }
 
-// (3) 地域(월드) 原点(원점)이 그대로(0,0,-1), 자식의 +Y 轴(축)가 +Z로.
-ALICE_TEST(SkeletonOverrideChildOnly) {
-    alice::asset::Skeleton sk;
-    sk.joints.resize(2);
-    sk.joints[0].parent = -1;          // 루트: Y축 90° 회전
-    sk.joints[0].r      = math::Vec4{0.70710678f, 0.70710678f, 0.0f, 0.0f};
-    sk.joints[1].parent = 0;           // 자식: t=(1,0,0)
-    sk.joints[1].t      = math::Vec3{1, 0, 0};
+} // namespace
 
-    // 地域(로컬) 地域(월드)는 자식만 override로 돌린다 — X축 90°.
-    const std::vector<math::Vec4> override = {
-        math::Vec4{0, 0, 0, 1},                        // 0: identity marker(overwrite 불)
-        math::Vec4{0.70710678f, 0.70710678f, 0.0f, 0.0f}, // 1: 90° around X (x,y,z,w)
+ALICE_TEST(Skeleton, ChildOfYRotatedParentLandsOnMinusZ) {
+    const asset::Skeleton sk = TwoJoints(0, 1);
+    const std::vector<math::Mat4> w = asset::JointWorlds(sk, {});
+    ALICE_REQUIRE(w.size() == 2);
+    ALICE_CHECK(Near(w[1].TransformPoint({0, 0, 0}), {0, 0, -1}));
+}
+
+ALICE_TEST(Skeleton, ParentStoredAfterChildGivesSameResult) {
+    const asset::Skeleton sk = TwoJoints(1, 0);
+    const std::vector<math::Mat4> w = asset::JointWorlds(sk, {});
+    ALICE_REQUIRE(w.size() == 2);
+    ALICE_CHECK(Near(w[0].TransformPoint({0, 0, 0}), {0, 0, -1}));
+    ALICE_CHECK(Near(w[1].TransformPoint({0, 0, 0}), {0, 0, 0}));
+}
+
+ALICE_TEST(Skeleton, OverrideRotatesOnlyTheChild) {
+    const asset::Skeleton sk = TwoJoints(0, 1);
+    const std::vector<math::Vec4> rot = {
+        {0.0f, 0.0f, 0.0f, 0.0f},             // 0: 덮어쓰지 않음 → 부모는 Y 90° 유지
+        {kHalfSqrt2, 0.0f, 0.0f, kHalfSqrt2}, // 1: X축 90°
     };
-    const std::vector<math::Mat4> worlds = alice::asset::JointWorlds(sk, override);
+    const std::vector<math::Mat4> w = asset::JointWorlds(sk, rot);
+    ALICE_REQUIRE(w.size() == 2);
 
-    // 자식 地域(월드) 原点(원점)은 그대로(0,0,-1):  자식 로컬 원점 × 자식 地域(월드)
-    const math::Vec3 p{0, 0, 0};
-    const math::Vec3 origin = p × worlds[1];
-    ALICE_CHECK(math::AlmostEqual(origin, math::Vec3{0, 0, -1}));
+    // 부모는 그대로, 자식 원점도 그대로.
+    ALICE_CHECK(Near(w[0].TransformDirection({1, 0, 0}), {0, 0, -1}));
+    ALICE_CHECK(Near(w[1].TransformPoint({0, 0, 0}), {0, 0, -1}));
 
-    // 자식의 +Y 轴(축)가 +Z로: 자식 로컬 +Y(0,1,0) × 자식 地域(월드)
-    const math::Vec3 y{0, 1, 0};
-    const math::Vec3 yAxis = y × worlds[1];
-    ALICE_CHECK(math::AlmostEqual(yAxis, math::Vec3{0, 0, 1}));
+    // 자식의 +Y 축이 (부모 공간에서) +Z 로: 자식 +Y 의 월드 방향 = 부모 +Z 의 월드 방향.
+    const math::Vec3 childY = w[1].TransformDirection({0, 1, 0});
+    ALICE_CHECK(Near(childY, w[0].TransformDirection({0, 0, 1})));
+    ALICE_CHECK(Near(childY, {1, 0, 0})); // 부모가 Y 90° 이므로 월드로는 +X
 }

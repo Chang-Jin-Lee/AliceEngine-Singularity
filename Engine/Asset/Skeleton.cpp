@@ -1,69 +1,66 @@
 // SPDX-License-Identifier: MIT
-#include "Skeleton.h"
-
-#include "Foundation/Math.h"
+// AliceEngine-Singularity — Asset/Skeleton.cpp
+#include "Asset/Skeleton.h"
 
 namespace alice::asset {
+namespace {
 
-// 지역(로컬) 행렬: Scale·RotationQuat(r)·Translation(t), 행벡터 convention.
-// (glTF는 열 우선·열벡터이므로 glTF 배열을 그대로 읽은 것이 곧 이 행렬이다.)
-math::Mat4 JointLocal(const Joint& j, std::span<const math::Vec4> override, i32 i)
-{
+math::Mat4 JointLocal(const Skeleton& sk, std::span<const math::Vec4> rot, i32 i) {
+    const Joint& j = sk.joints[static_cast<usize>(i)];
     math::Vec4 q = j.r;
-    if (!override.empty()) {
-        const math::Vec4 o = override[i];
-        // w==0 && xyz==0 -> identity marker: 关节의 r을 덮어쓰지 않음
-        if (o.w != 0.0f || o.x != 0.0f || o.y != 0.0f || o.z != 0.0f) {
-            q = o;
-        }
+    if (static_cast<usize>(i) < rot.size()) {
+        const math::Vec4& o = rot[static_cast<usize>(i)];
+        if (o.x != 0.0f || o.y != 0.0f || o.z != 0.0f || o.w != 0.0f) q = o;
     }
-    // 행벡터·행우진: M = S·R·T (점 변환 p' = p × M)
-    return math::Scale(j.s) × math::RotationQuat(q) × math::Translation(j.t);
+    return math::Mat4::Scale(j.s) * math::Mat4::RotationQuat(q.x, q.y, q.z, q.w) *
+           math::Mat4::Translation(j.t);
 }
 
-std::vector<math::Mat4> JointWorlds(const Skeleton& sk, std::span<const math::Vec4> rotationOverride)
-{
+} // namespace
+
+std::vector<math::Mat4> JointWorlds(const Skeleton& sk, std::span<const math::Vec4> rotationOverride) {
     const i32 count = static_cast<i32>(sk.joints.size());
-    std::vector<math::Mat4> worlds(count);
-    std::vector<char> onPath(count, 0);   // 사슬 순환(순환) 검치용 명시 스택 marker
-    std::vector<i32> stack;               // 부모 사슬 명시 스택 — 재귀 없음
+    std::vector<math::Mat4> worlds(static_cast<usize>(count));
+    std::vector<char> done(static_cast<usize>(count), 0);  // 월드가 이미 확정된 관절
+    std::vector<char> onPath(static_cast<usize>(count), 0); // 지금 쌓는 사슬 위에 있는 관절
+    std::vector<i32> stack;
 
     for (i32 i = 0; i < count; ++i) {
+        if (done[static_cast<usize>(i)]) continue;
+
+        // i 에서 부모 쪽으로, 이미 확정된 관절이나 루트를 만날 때까지 명시 스택에 쌓는다.
         stack.clear();
         bool cyclic = false;
-        i32 p = sk.joints[i].parent;
-        stack.push_back(i);
-        onPath[i] = 1;
-
-        // 关节 i의 부모 사슬을 명시 스택으로 올린다(자식이 부모보다 뒤에 와도 맞음).
-        while (p >= 0 && !cyclic) {
-            if (onPath[p]) { cyclic = true; break; } // 순환: p가 이미 사슬(스택)에 있음
+        i32 p = i;
+        while (p >= 0 && p < count && !done[static_cast<usize>(p)]) {
+            if (onPath[static_cast<usize>(p)]) { cyclic = true; break; }
+            onPath[static_cast<usize>(p)] = 1;
             stack.push_back(p);
-            onPath[p] = 1;
-            p = sk.joints[p].parent;
+            p = sk.joints[static_cast<usize>(p)].parent;
         }
+        for (i32 k : stack) onPath[static_cast<usize>(k)] = 0;
 
-        // 사슬을 루트(栈의 마지막) থেকে 아래(스택의 앞, 关节 i)로 역순으로 계산:
-        //  世界 = 지역 × 부모 地域(월드).  루트의 부모 地域(월드) = identity.
-        math::Mat4 acc = math::Mat4::identity(); // 확신 없음 — identity API에 맞춰 조정
-        for (std::size_t k = stack.size(); k > 0; --k) {
-            const i32 j = stack[k - 1];
-            const math::Mat4 local = JointLocal(sk.joints[j], rotationOverride, j);
-            const math::Mat4 world = local × acc;  // 행벡터: 지역 × 부모 地域(월드)
-            worlds[j] = world;
-            acc = world;
-        }
-
-        // 스택上的关节 marker를 해제한다.
-        for (i32 idx : stack) onPath[idx] = 0;
-
+        usize top = stack.size(); // stack[0..top) 을 부모월드 위에 차례로 쌓는다
         if (cyclic) {
-            // 순환이면 그 关节은 地域(로컬) 행렬만 쓴다.
-            // (정확한 순환 의미는 규약이 애매 — 아래는 "사슬을 닫은 关节(백에지 关节)"의 地域만이라는 규칙.)
-            const i32 back = stack.front();
-            worlds[back] = JointLocal(sk.joints[back], rotationOverride, back);
-            for (i32 idx : stack) onPath[idx] = 0;
-            continue;
+            // p 는 이미 스택에 있다: stack[pos..] 가 순환 고리. 고리의 관절은 지역 행렬만 쓴다.
+            usize pos = 0;
+            while (stack[pos] != p) ++pos;
+            for (usize n = pos; n < stack.size(); ++n) {
+                const i32 k = stack[n];
+                worlds[static_cast<usize>(k)] = JointLocal(sk, rotationOverride, k);
+                done[static_cast<usize>(k)] = 1;
+            }
+            top = pos; // 고리 밖 자손(stack[0..pos))은 고리 관절 p 아래에 이어 붙인다
+        }
+
+        // 스택 위(가장 위 조상)부터 내려오며 월드 = 지역 × 부모월드.
+        math::Mat4 parentWorld = (p >= 0 && p < count) ? worlds[static_cast<usize>(p)]
+                                                        : math::Mat4::Identity();
+        for (usize n = top; n > 0; --n) {
+            const i32 j = stack[n - 1];
+            parentWorld = JointLocal(sk, rotationOverride, j) * parentWorld;
+            worlds[static_cast<usize>(j)] = parentWorld;
+            done[static_cast<usize>(j)] = 1;
         }
     }
     return worlds;
