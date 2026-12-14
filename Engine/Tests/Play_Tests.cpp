@@ -498,8 +498,8 @@ ALICE_TEST(HushHonk, ChartIsSixteenBeatsAtLeast500msApart) {
 
 ALICE_TEST(HushHonk, DesignTableFourInputs) {
     struct Case { const char* name; std::string replay; HushRecord expect; };
-    std::vector<int> withWake = kHornCenters;
-    withWake.insert(withWake.begin() + 2, 2000);
+    // 정답 입력 + 3박(쉼) 2000ms. 리터럴로 적는다 — vector::insert 는 GCC 15 -Warray-bounds 오탐을 낸다.
+    const std::vector<int> withWake = {1000, 1500, 2000, 2500, 3000, 4000, 5000, 5500, 7000, 8000, 8500};
     const Case cases[] = {
         // H 중심에만 → 10정박 · 6쉼 · 1240점 · 골드
         {"정답", PressesAt(kHornCenters), {1240, 10, 0, 0, 0, 6, 0, "gold"}},
@@ -526,6 +526,30 @@ ALICE_TEST(HushHonk, DesignTableFourInputs) {
         // '8.75초에 마지막 슬롯을 닫고 결과를 표시한다'
         // 200Hz 라 1750틱 = 8750ms. 부동소수 곱 대신 틱 수(정수)로 비교한다.
         ALICE_CHECK_MSG(Num(*game, "songTick") == 1750.0, tag + " songTick=" + Str(*game, "songTick"));
+    }
+}
+
+ALICE_TEST(HushHonk, MedalThresholdsFollowTheDesign) {
+    // '12슬롯 성공으로 브론즈, 16슬롯 성공으로 실버, 16슬롯 성공과 경적 전부 정박으로 골드'.
+    // 위 표의 네 입력은 성공 16·15·7·6 이라 브론즈 경계(12)와 실버/골드 경계를 짚지 못한다 — 여기서 짚는다.
+    // 쉼 6개는 누르지 않으면 전부 쉿(성공)이므로 성공 = 6 + 정박으로 친 경적 수.
+    struct Case { const char* name; std::vector<int> presses; f64 score; f64 success; const char* medal; };
+    const Case cases[] = {
+        {"성공 12 → 브론즈", {1000, 1500, 2500, 3000, 4000, 5000}, 840, 12, "bronze"},
+        {"성공 11 → 미달", {1000, 1500, 2500, 3000, 4000}, 740, 11, ""},
+        // 마지막 경적만 +100ms(근접) — 성공 16 이지만 경적 전부 정박이 아니다
+        {"성공 16 · 근접 1 → 실버", {1000, 1500, 2500, 3000, 4000, 5000, 5500, 7000, 8000, 8600}, 1200, 16, "silver"},
+    };
+    for (const Case& c : cases) {
+        auto game = LoadHush(aliceCtx);
+        ALICE_REQUIRE(game != nullptr);
+        play::ReplayResult r = play::RunReplay(*game, PressesAt(c.presses), "state == \"result\"");
+        ALICE_REQUIRE_MSG(r.ok, std::string(c.name) + ": " + r.error);
+        const std::string tag = std::string(c.name) + " score=" + Str(*game, "score") + " success=" +
+                                Str(*game, "success") + " medal=" + Str(*game, "medal");
+        ALICE_CHECK_MSG(Num(*game, "score") == c.score, tag);
+        ALICE_CHECK_MSG(Num(*game, "success") == c.success, tag);
+        ALICE_CHECK_MSG(Str(*game, "medal") == c.medal, tag);
     }
 }
 
@@ -730,6 +754,8 @@ ALICE_TEST(PlayRepeat, NestedRepeatIsAnError) {
         if (d.code == "play.repeat.nested") {
             ++n;
             ALICE_CHECK(!d.hint.empty());
+            ALICE_CHECK(d.mark.Valid());
+            ALICE_CHECK(d.file.ends_with("main.scene.yaml"));
         }
     }
     ALICE_CHECK_EQ(static_cast<u64>(n), 1u);   // 바깥 행 수만큼 반복하지 않는다 — 위치가 같은 같은 실수다

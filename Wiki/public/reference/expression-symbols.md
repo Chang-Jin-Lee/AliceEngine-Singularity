@@ -10,6 +10,7 @@
 | `anim.finished` | 함수(1~1) | `bool` | 그 이름의 클립이 끝났는지 |
 | `anim.normalizedTime` | 값 | `float` | 현재 클립의 진행도 0..1 |
 | `anim.state` | 값 | `string` | 현재 애니메이션 상태 이름 |
+| `app.focused` | 값 | `bool` | 게임 창이 입력 초점을 가졌는지. 예) not app.focused and state == "play" 이면 일시정지 |
 | `input.axis` | 함수(1~1) | `float` | 축 행동의 값 (-1..1) |
 | `input.held` | 함수(1~1) | `bool` | 지금 눌려 있는 행동인지 |
 | `input.pressed` | 함수(1~1) | `bool` | 이번 프레임에 눌리기 시작한 행동인지. 인자는 input 문서의 행동 이름 |
@@ -34,6 +35,8 @@
 | `physics.speed` | 값 | `float` | 속도의 크기(m/s) |
 | `physics.touching` | 함수(1~1) | `bool` | 인자로 준 태그를 가진 것과 닿아 있는지 |
 | `physics.velocityY` | 값 | `float` | 수직 속도(m/s). 낙하 판정에 쓴다 |
+| `repeat.get` | 함수(1~1) | `any` | repeat 로 펼친 액터의 행에서 열 값을 읽는다. repeat.get("열") = table.get(표, repeat.index, "열") |
+| `repeat.index` | 값 | `int` | repeat 로 펼친 액터가 표의 몇째 행인지(0부터) |
 | `scene.name` | 값 | `string` | 현재 씬 이름 |
 | `self.active` | 값 | `bool` | 이 액터가 켜져 있는지 |
 | `self.hasTag` | 함수(1~1) | `bool` | 이 액터가 해당 태그를 가졌는지 |

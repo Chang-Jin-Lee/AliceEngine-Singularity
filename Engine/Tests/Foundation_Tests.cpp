@@ -250,8 +250,10 @@ ALICE_TEST(Profiler, ZonesNestAndAggregate) {
         ALICE_PROFILE_ZONE("Outer");
         {
             ALICE_PROFILE_ZONE("Inner");
+            // 일을 밀리초 단위로 크게 둔다. 2만 번(수십 µs)이면 빠른 CPU(macOS arm64 CI)에서
+            // Outer 의 자기 시간(자식 존 열고 닫는 비용)과 비슷해져 정렬이 뒤집혔다.
             volatile int sink = 0;
-            for (int i = 0; i < 20000; ++i) sink += i;
+            for (int i = 0; i < 2000000; ++i) sink ^= i;   // += 는 int 를 넘친다
             ALICE_UNUSED(sink);
         }
     }

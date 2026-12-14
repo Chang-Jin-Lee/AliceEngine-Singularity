@@ -29,7 +29,7 @@ PuddingBrake 하나로는 "엔진이 게임을 받는다"는 근거가 하나뿐
 
 - [x] `build/bin/alice.exe check Games` 0 오류, `alice fmt Games --check` 통과
 - [x] 기획서 표의 네 입력(정답·깨움 추가·무입력·길게 누르기)이 1240/1200/240/340점으로 재현된다 (Play_Tests `HushHonk.*`)
-- [x] 65ms·140ms·슬롯 경계 250ms·1.75초 경계, 일시정지 전후 동일 기록 테스트
+- [x] 65ms·140ms·슬롯 경계 250ms·1.75초 경계, 메달 경계(성공 12/11, 실버/골드), 일시정지 전후 동일 기록 테스트
 - [x] `repeat`·`app.focused` 가 `alice verbs --symbols --json`·actor 스키마에 보이고, 잘못 쓰면 code+mark+hint 진단
 - [x] 판정 상수를 바꾸면 테스트가 빨개진다(변이 확인, PR 에 기록)
 - [x] 실제 창 `AlicePlayer.exe Games/HushHonk` 로 한 판 확인

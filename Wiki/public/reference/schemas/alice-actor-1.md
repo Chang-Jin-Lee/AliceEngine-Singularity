@@ -16,6 +16,7 @@
 | `components` | `object` |  |  | 액터에 붙은 기능들. 키가 컴포넌트 종류다 |
 | `behaviors` | `[string]` |  |  | 적용할 behavior 문서 경로 목록 |
 | `children` | `[alice-actor-1]` |  |  | 부모-자식 계층. 자식 트랜스폼은 부모 기준이다 |
+| `repeat` | `string` |  |  | behavior tables 의 표 이름. 그 표의 행마다 이 액터(와 자식)를 하나씩 펼친다. 식에서 repeat.index(0부터)와 repeat.get("열") 로 자기 행을 읽는다. 예) 리듬 차트의 큐 |
 
 ## 확인
 
