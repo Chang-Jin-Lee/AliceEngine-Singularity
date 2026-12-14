@@ -107,7 +107,12 @@ ALICE_TEST(PuddingBrake, LoadsWithoutDiagnostics) {
     DiagnosticBag diags;
     auto game = play::Game::Load(GameDir(), diags);
     ALICE_REQUIRE_MSG(game != nullptr, diags.ToPretty());
-    ALICE_CHECK_EQ(static_cast<u64>(diags.Size()), 0u);   // usize 는 macOS 에서 unsigned long — u64 로 맞춘다
+    // 오류·경고는 0. 참고(note)는 허용한다 — 직원 모델(characters/server)은 개인 애셋이라
+    // 이 PC 의 LocalAssets.yaml 이 없으면(CI·다른 PC) "fallback 을 그린다" 참고가 하나 나온다.
+    ALICE_CHECK_EQ(static_cast<u64>(diags.ErrorCount()), 0u);
+    for (const Diagnostic& d : diags.Items()) {
+        ALICE_CHECK_MSG(d.severity == Severity::Note && d.code == "play.asset.missing", d.ToPretty());
+    }
     ALICE_CHECK(std::fabs(game->FixedDelta() - 1.0 / 60.0) < 1e-12);
 }
 

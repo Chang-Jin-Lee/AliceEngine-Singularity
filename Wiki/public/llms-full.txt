@@ -2020,6 +2020,7 @@ alice engine trace --frames=60 -o f.json  # Perfetto 로 열 트레이스
 | Runtime ECS | World·컴포넌트 등록·연속 저장·질의·지연 파괴·읽기 가드 구현 | `Engine/Runtime/ECS/`, `Alice.Tests`, [아키텍처](/guide/architecture/#runtime-contract) |
 | Runtime 후속 계약 | 렌더 패킷·규칙 실행 공개 헤더와 컴파일 검사 | `Engine/Runtime/RenderExtraction.h`, `Rules.h` |
 | 게임 실행 | YAML 규칙 런타임, D3D11 플레이어(한글 HUD·합성음·패드), 화면 없는 리플레이 판정 | `Games/PuddingBrake/Play.bat`, `alice play Games/PuddingBrake --check` |
+| 3D 캐릭터 | glTF/VRM(0.x·1.0) 읽기·텍스처·알파, 개인 모델은 그 PC 의 LocalAssets.yaml 로만 | `alice asset <파일.vrm>`, 씬 `mesh: { asset: characters/guest }` |
 | 자동 화면 QA | 창 없이 리플레이 장면을 PNG 로 (SSH·CI 세션도 가능) | `AlicePlayer <게임> --replay=... --shot=a.png` |
 | 허브↔노트북 작업 | w1 에서 받아 빌드·검증·스크린샷, 비어 있는 Qwen 에 리뷰 요청 | `python Tools/Forge/forge.py status` |
 | 위키 | 정적 사이트, 문서 원문, JSON 레퍼런스, AI용 문서 목록 | `Wiki/`에서 `npm run build` 후 `npm start` |
@@ -2081,7 +2082,7 @@ npm start
 |---|---|---|
 | Runtime | ECS 구현됨. 씬 로딩, 규칙 실행, 상태 덤프, 프레임 루프 구현이 남음 | [Sidney](https://github.com/Chang-Jin-Lee/AliceEngine-Singularity/tree/main/Agents/Backlog/sidney/) |
 | 그래픽 | D3D11, D3D12, Vulkan, 셰이더, RenderGraph. Metal도 목표이며 현재 구현 없음 | [Monday](https://github.com/Chang-Jin-Lee/AliceEngine-Singularity/tree/main/Agents/Backlog/monday/) |
-| 애셋 | 참조 해석, 임포터·캐시, AI 변환 | [ALI-03](https://github.com/Chang-Jin-Lee/AliceEngine-Singularity/blob/main/Agents/Backlog/alice/ALI-03.md), [CHR-05](https://github.com/Chang-Jin-Lee/AliceEngine-Singularity/blob/main/Agents/Backlog/chrono/CHR-05.md), [CHR-06](https://github.com/Chang-Jin-Lee/AliceEngine-Singularity/blob/main/Agents/Backlog/chrono/CHR-06.md) |
+| 애셋 | glTF/VRM 정적 메시 완료. 애니메이션·MToon·모프, 임포터·캐시, AI 변환 | [ALI-03](https://github.com/Chang-Jin-Lee/AliceEngine-Singularity/blob/main/Agents/Backlog/alice/ALI-03.md), [CHR-05](https://github.com/Chang-Jin-Lee/AliceEngine-Singularity/blob/main/Agents/Backlog/chrono/CHR-05.md), [CHR-06](https://github.com/Chang-Jin-Lee/AliceEngine-Singularity/blob/main/Agents/Backlog/chrono/CHR-06.md) |
 | AI 연동 | 엔진 내 대화창, 실행 중 엔진 질의, MCP | [CHR-01](https://github.com/Chang-Jin-Lee/AliceEngine-Singularity/blob/main/Agents/Backlog/chrono/CHR-01.md), [CHR-09](https://github.com/Chang-Jin-Lee/AliceEngine-Singularity/blob/main/Agents/Backlog/chrono/CHR-09.md) |
 | 위키 후속 | 공개 Vercel 배포, 검색, 영어 번역 | [CHR-07](https://github.com/Chang-Jin-Lee/AliceEngine-Singularity/blob/main/Agents/Backlog/chrono/CHR-07.md) |
 
