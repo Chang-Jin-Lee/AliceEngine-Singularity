@@ -154,7 +154,7 @@ Seeho 는 여기에 더해 성능 회귀를 봅니다.
 | [Sidney](Backlog/sidney) | 4 | 0 | 0 | 4 |
 | [Monday](Backlog/monday) | 5 | 0 | 0 | 3 |
 | [Chrono](Backlog/chrono) | 6 | 0 | 0 | 6 |
-| [Seeho](Backlog/seeho) | 3 | 0 | 1 | 1 |
+| [Seeho](Backlog/seeho) | 2 | 1 | 1 | 1 |
 <!-- backlog:end -->
 
 > 이 표는 `python Scripts/backlog.py --write` 가 각 작업 문서의 `상태:` 를 세어 만듭니다.
