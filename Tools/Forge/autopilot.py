@@ -88,6 +88,21 @@ def _age_min(iso: str | None) -> float:
         return 1e9
 
 
+RESET_RELEASE_MIN = 120
+
+
+def _reset_release(account: dict, u: dict) -> bool:
+    """주간 리셋 2시간 전이면 상한을 푼다 — 어차피 리셋되면 사라질 몫이라서(사용자 규칙 2026-12-14).
+    단 계정 설정에 "reset_release": false 가 있으면(ckdwls525) 리셋 직전에도 상한을 지킨다."""
+    if account.get("reset_release", True) is False:
+        return False
+    try:
+        left = (datetime.fromisoformat(u["sevenDayResetsAt"]).timestamp() - time.time()) / 60
+    except (KeyError, TypeError, ValueError):
+        return False
+    return 0 < left <= RESET_RELEASE_MIN
+
+
 def account_status() -> list[dict]:
     """[{label, config_dir, week, cap, five, ok, why}] — 쓸 수 있는 계정이 앞에, 남은 여유가 큰 순."""
     use, out = usage(), []
@@ -99,12 +114,14 @@ def account_status() -> list[dict]:
             why = "사용량 모름"
         elif _age_min(u.get("fetchedAtUtc")) > STALE_MIN:
             why = f"사용량이 {int(_age_min(u.get('fetchedAtUtc')))}분 묵음"
-        elif week >= cap - MARGIN:
+        elif week >= cap - MARGIN and not _reset_release(a, u):
             why = f"주간 {week}% ≥ 상한 {cap}%-{MARGIN} (리셋 {str(u.get('sevenDayResetsAt'))[:16]})"
         elif five is not None and five >= 90:
             why = f"5시간 {five}% (리셋 {str(u.get('fiveHourResetsAt'))[:16]})"
-        out.append({**a, "week": week, "cap": cap, "five": five, "ok": not why, "why": why,
-                    "room": (cap - (week or 0)) if not why else -1})
+        released = not why and week is not None and _reset_release(a, u)
+        out.append({**a, "week": week, "cap": 100 if released else cap, "five": five,
+                    "ok": not why, "why": why, "released": released,
+                    "room": ((100 if released else cap) - (week or 0)) if not why else -1})
     return sorted(out, key=lambda a: -a["room"])
 
 
