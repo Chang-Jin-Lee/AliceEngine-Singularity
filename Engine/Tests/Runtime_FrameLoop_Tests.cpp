@@ -9,6 +9,8 @@
 #include "Foundation/Profiler.h"
 #include "Foundation/Time.h"
 #include "Runtime/Engine/FrameLoop.h"
+#include "Schema/Registry.h"
+#include "Schema/Validator.h"
 
 #include <cmath>
 #include <limits>
@@ -54,37 +56,39 @@ const LogField* FieldOf(const LogRecord& r, std::string_view name) {
     return nullptr;
 }
 
-FrameLoop MakeLoop(IFrameClock& clock, f64 fixed, f64 maxDelta = 0.1) {
+FrameLoop MakeLoop(IFrameClock& clock, f64 fixed, u32 maxSteps = 6) {
     FrameLoopConfig config;
     config.fixedDeltaSeconds = fixed;
-    config.maxFrameDeltaSeconds = maxDelta;
+    config.maxStepsPerFrame = maxSteps;
     Result<FrameLoop> loop = FrameLoop::Create(config, clock);
     ALICE_ASSERT(loop.IsOk(), "test loop config must be valid");
     return std::move(loop.Value());
 }
 
-// 존이 시계 분해능보다 확실히 길게 만든다. 잠들지 않고, 시계가 실제로 한 눈금 넘어갈 때까지만 돈다.
-void SpinPastOneClockTick() {
+// 프로파일러는 존 시간을 실제 시계(SteadyNanos)로 잰다 — 주입할 수 없다(Foundation 계약).
+// 그래서 예산 테스트만은 실제 시간을 쓴다. 잠들지 않고 정해진 시간만큼 돈다.
+void SpinFor(u64 ns) {
     const u64 start = SteadyNanos();
-    while (SteadyNanos() == start) {}
+    while (SteadyNanos() - start < ns) {}
 }
 
 } // namespace
 
 // ── 고정 스텝 ─────────────────────────────────────────────────────────────
-ALICE_TEST(FrameLoop, DefaultsAreSixtyHertzAndHundredMsClamp) {
+ALICE_TEST(FrameLoop, DefaultsAreSixtyHertzAndSixStepClamp) {
     const FrameLoopConfig config;
     ALICE_CHECK_EQ(config.fixedDeltaSeconds, 1.0 / 60.0);
-    ALICE_CHECK_EQ(config.maxFrameDeltaSeconds, 0.1);
+    ALICE_CHECK_EQ(config.maxStepsPerFrame, 6u);
     ManualFrameClock clock;
     Result<FrameLoop> loop = FrameLoop::Create(config, clock);
     ALICE_REQUIRE(loop);
     ALICE_CHECK_EQ(loop->FixedStepNs(), static_cast<u64>(16'666'667));
+    ALICE_CHECK_EQ(loop->MaxFrameDeltaNs(), static_cast<u64>(6 * 16'666'667));   // ~100ms
 }
 
 ALICE_TEST(FrameLoop, StepCountAndAlphaFollowFakeClock) {
     ManualFrameClock clock(5 * kMs);   // 0 이 아닌 시작점 — 첫 프레임이 절대 시각을 경과로 오해하면 빨갛다
-    FrameLoop loop = MakeLoop(clock, 0.010);
+    FrameLoop loop = MakeLoop(clock, 0.010, 10);   // 상한 100ms — 아래 99ms 프레임은 자르지 않는다
 
     std::vector<u64> stepIndices;
     std::vector<f64> stepDeltas;
@@ -156,11 +160,11 @@ ALICE_TEST(FrameLoop, BackwardsClockCountsAsZero) {
 ALICE_TEST(FrameLoop, ClampTriggersOnceAndLogsNumericRecord) {
     LogCapture capture;
     ManualFrameClock clock;
-    FrameLoop loop = MakeLoop(clock, 1.0 / 60.0);   // 기본 상한 100ms
+    FrameLoop loop = MakeLoop(clock, 1.0 / 60.0);   // 기본 상한 6 스텝 = 100,000,002ns
     const FrameCallbacks none;
     loop.Advance(none);
 
-    clock.Advance(100 * kMs);   // 상한과 같으면 자르지 않는다
+    clock.Advance(100 * kMs);   // 상한(100,000,002ns)보다 짧으면 자르지 않는다
     const FrameTiming edge = loop.Advance(none);
     ALICE_CHECK(!edge.clamped);
     ALICE_CHECK(capture.Events("runtime.frame.delta_clamped").empty());
@@ -169,7 +173,7 @@ ALICE_TEST(FrameLoop, ClampTriggersOnceAndLogsNumericRecord) {
     const FrameTiming stall = loop.Advance(none);
     ALICE_CHECK(stall.clamped);
     ALICE_CHECK_EQ(stall.rawDeltaNs, 5000 * kMs);
-    ALICE_CHECK_EQ(stall.deltaNs, 100 * kMs);
+    ALICE_CHECK_EQ(stall.deltaNs, static_cast<u64>(6 * 16'666'667));
     // 300 스텝이 아니라 상한만큼만. 앞 프레임의 남은 시간(16666665ns)과 합쳐 6 스텝.
     ALICE_CHECK_EQ(stall.steps, 6u);
     ALICE_CHECK_EQ(loop.ClampCount(), static_cast<u64>(1));
@@ -187,8 +191,8 @@ ALICE_TEST(FrameLoop, ClampTriggersOnceAndLogsNumericRecord) {
     ALICE_REQUIRE(raw && clamped && dropped && frame);
     // 숫자는 숫자로 — 문자열이면 AI 쪽 집계가 안 된다.
     ALICE_CHECK(raw->type == LogField::Type::Float && std::fabs(raw->f - 5000.0) < 1e-9);
-    ALICE_CHECK(clamped->type == LogField::Type::Float && std::fabs(clamped->f - 100.0) < 1e-9);
-    ALICE_CHECK(dropped->type == LogField::Type::Float && std::fabs(dropped->f - 4900.0) < 1e-9);
+    ALICE_CHECK(clamped->type == LogField::Type::Float && std::fabs(clamped->f - 100.000002) < 1e-9);
+    ALICE_CHECK(dropped->type == LogField::Type::Float && std::fabs(dropped->f - 4899.999998) < 1e-9);
     ALICE_CHECK(frame->type == LogField::Type::Int && frame->i == 2);
 
     clock.Advance(16 * kMs);
@@ -198,23 +202,40 @@ ALICE_TEST(FrameLoop, ClampTriggersOnceAndLogsNumericRecord) {
 
 ALICE_TEST(FrameLoop, CreateRejectsBadConfigWithCodeAndHint) {
     ManualFrameClock clock;
-    struct Case { f64 fixed; f64 maxDelta; const char* code; };
+    struct Case { f64 fixed; u32 maxSteps; const char* code; };
     const Case cases[] = {
-        {0.0, 0.1, "runtime.loop.invalid_fixed_delta"},
-        {-1.0 / 60.0, 0.1, "runtime.loop.invalid_fixed_delta"},
-        {std::numeric_limits<f64>::quiet_NaN(), 0.1, "runtime.loop.invalid_fixed_delta"},
-        {1e-12, 0.1, "runtime.loop.invalid_fixed_delta"},
-        {1.0 / 60.0, 0.010, "runtime.loop.invalid_clamp"},
-        {1.0 / 60.0, std::numeric_limits<f64>::infinity(), "runtime.loop.invalid_clamp"},
+        {0.0, 6, "runtime.loop.invalid_fixed_delta"},
+        {-1.0 / 60.0, 6, "runtime.loop.invalid_fixed_delta"},
+        {std::numeric_limits<f64>::quiet_NaN(), 6, "runtime.loop.invalid_fixed_delta"},
+        {1e-12, 6, "runtime.loop.invalid_fixed_delta"},
+        {1.0 / 60.0, 0, "runtime.loop.invalid_clamp"},
+        {1e10, 6, "runtime.loop.invalid_clamp"},   // 6 × 1e19ns 는 u64 를 넘친다
     };
     for (const Case& c : cases) {
         FrameLoopConfig config;
         config.fixedDeltaSeconds = c.fixed;
-        config.maxFrameDeltaSeconds = c.maxDelta;
+        config.maxStepsPerFrame = c.maxSteps;
         Result<FrameLoop> loop = FrameLoop::Create(config, clock);
         ALICE_REQUIRE_MSG(loop.IsErr(), c.code);
         ALICE_CHECK_STR(loop.Error().code, c.code);
         ALICE_CHECK(!loop.Error().hint.empty());
+    }
+}
+
+ALICE_TEST(FrameLoop, ClampedFrameRunsExactlyMaxSteps) {
+    // 상한을 초로 받아 반올림하면 8 × 1/60 = 133,333,333ns < 8 × 16,666,667 = 133,333,336ns 라,
+    // 남은 시간이 3ns 미만인 채로 클램프되면 7 스텝만 돈다. 상한은 스텝 수 그대로여야 한다.
+    for (u64 carry : {0ull, 1ull, 2ull, 3ull, 16'666'666ull}) {
+        ManualFrameClock clock;
+        FrameLoop loop = MakeLoop(clock, 1.0 / 60.0, 8);
+        const FrameCallbacks none;
+        loop.Advance(none);
+        clock.Advance(carry);
+        ALICE_REQUIRE(loop.Advance(none).steps == 0u);
+        clock.Advance(10'000 * kMs);
+        const FrameTiming stall = loop.Advance(none);
+        ALICE_CHECK(stall.clamped);
+        ALICE_CHECK_MSG(stall.steps == 8u, "carry " + std::to_string(carry) + "ns → " + std::to_string(stall.steps));
     }
 }
 
@@ -224,19 +245,20 @@ ALICE_TEST(FrameLoop, ProfilerFramesAndZonesAreWired) {
     Profiler::SetEnabled(true);
     ManualFrameClock clock;
     FrameLoop loop = MakeLoop(clock, 0.010);
-    const FrameCallbacks none;
-    loop.Advance(none);
+    FrameCallbacks cb;
+    cb.audio = [](const FrameTiming&) {};
+    loop.Advance(cb);
     clock.Advance(10 * kMs);
-    loop.Advance(none);
+    loop.Advance(cb);
     clock.Advance(30 * kMs);
-    loop.Advance(none);   // 프레임 2: 스텝 3
+    loop.Advance(cb);   // 프레임 2: 스텝 3
 
     FrameData frame;
     ALICE_REQUIRE(Profiler::LatestFrame(frame));
     ALICE_CHECK_EQ(frame.frameIndex, static_cast<u64>(2));
     ALICE_CHECK_EQ(Log::Frame(), static_cast<u64>(2));
     i32 frameZone = -1;
-    u32 simulation = 0, render = 0;
+    u32 simulation = 0, audio = 0, render = 0;
     for (usize i = 0; i < frame.zones.size(); ++i) {
         if (std::string_view(frame.zones[i].name) == kFrameZone) frameZone = static_cast<i32>(i);
     }
@@ -244,11 +266,48 @@ ALICE_TEST(FrameLoop, ProfilerFramesAndZonesAreWired) {
     for (const ZoneRecord& z : frame.zones) {
         const std::string_view name = z.name;
         if (name == kSimulationZone) { ++simulation; ALICE_CHECK_EQ(z.parent, frameZone); }
+        if (name == kAudioZone) { ++audio; ALICE_CHECK_EQ(z.parent, frameZone); }
         if (name == kRenderZone) { ++render; ALICE_CHECK_EQ(z.parent, frameZone); }
     }
+    ALICE_CHECK_EQ(audio, 1u);
     ALICE_CHECK_EQ(simulation, 3u);   // 스텝마다 존 하나 — 예산은 프레임 안의 합으로 걸린다
     ALICE_CHECK_EQ(render, 1u);
     ALICE_CHECK_EQ(Profiler::Stats().sampleCount, 3u);
+    Profiler::Reset();
+}
+
+ALICE_TEST(FrameLoop, PresentRunsAfterEndFrameSoVsyncWaitIsNotBudgeted) {
+    // vsync Present 는 16ms 가까이 막힌다. 예산 존 안에 있으면 Frame: 16.6 / Render: 8 이 매 프레임 넘는다.
+    LogCapture capture;
+    Profiler::Reset();
+    Profiler::SetEnabled(true);
+    Profiler::ClearBudgets();
+    Profiler::SetBudgetMs(kFrameZone, 5.0);
+    Profiler::SetBudgetMs(kRenderZone, 5.0);
+
+    ManualFrameClock clock;
+    FrameLoop loop = MakeLoop(clock, 0.010);
+    std::vector<std::string> order;
+    bool presentSawClosedFrame = false;
+    FrameCallbacks cb;
+    cb.audio = [&](const FrameTiming&) { order.push_back("audio"); };
+    cb.render = [&](const FrameTiming&) { order.push_back("render"); };
+    cb.present = [&](const FrameTiming& t) {
+        order.push_back("present");
+        FrameData closed;
+        presentSawClosedFrame = Profiler::LatestFrame(closed) && closed.frameIndex == t.frameIndex;
+        SpinFor(30 * kMs);   // 오래 걸리는 가짜 Present — 예산 5ms 의 여섯 배
+    };
+    const u64 before = Profiler::BudgetViolationCount();
+    loop.Advance(cb);
+    ALICE_CHECK(presentSawClosedFrame);
+    ALICE_CHECK_EQ(Profiler::BudgetViolationCount() - before, static_cast<u64>(0));
+    ALICE_CHECK(capture.Events("perf.budget.exceeded").empty());
+    ALICE_REQUIRE(order.size() == 3u);
+    ALICE_CHECK_STR(order[0], "audio");
+    ALICE_CHECK_STR(order[1], "render");
+    ALICE_CHECK_STR(order[2], "present");
+    Profiler::ClearBudgets();
     Profiler::Reset();
 }
 
@@ -259,7 +318,7 @@ ALICE_TEST(FrameLoop, ProjectBudgetsAreInjectedAndBadEntriesDiagnosed) {
         "name: BudgetProbe\n"
         "startScene: scenes/main.scene.yaml\n"
         "budgets:\n"
-        "  Frame: 0.000001\n"
+        "  Frame: 0.001\n"
         "  Render: 100000\n"
         "  Physics: \"2ms\"\n"
         "  Audio: 0\n";
@@ -276,7 +335,7 @@ ALICE_TEST(FrameLoop, ProjectBudgetsAreInjectedAndBadEntriesDiagnosed) {
     const std::vector<AppliedBudget> applied = ApplyProjectBudgets(project.root, diags);
     ALICE_REQUIRE(applied.size() == 2u);
     ALICE_CHECK_STR(applied[0].zone, "Frame");
-    ALICE_CHECK_EQ(applied[0].budgetMs, 0.000001);
+    ALICE_CHECK_EQ(applied[0].budgetMs, 0.001);
     ALICE_CHECK_STR(applied[1].zone, "Render");
     ALICE_CHECK_EQ(applied[1].budgetMs, 100000.0);
 
@@ -288,7 +347,7 @@ ALICE_TEST(FrameLoop, ProjectBudgetsAreInjectedAndBadEntriesDiagnosed) {
     ALICE_CHECK_STR(notNumber.path, "budgets.Physics");
     ALICE_CHECK(notNumber.hint.find("Physics: 16.6") != std::string::npos);
     const Diagnostic& nonPositive = diags.Items()[1];
-    ALICE_CHECK_STR(nonPositive.code, "runtime.budget.non_positive");
+    ALICE_CHECK_STR(nonPositive.code, "runtime.budget.below_minimum");
     ALICE_CHECK_EQ(nonPositive.mark.line, 8u);
     ALICE_CHECK_STR(nonPositive.path, "budgets.Audio");
     ALICE_CHECK(!nonPositive.hint.empty());
@@ -300,7 +359,7 @@ ALICE_TEST(FrameLoop, ProjectBudgetsAreInjectedAndBadEntriesDiagnosed) {
     FrameCallbacks cb;
     cb.render = [](const FrameTiming&) {
         ScopedZone stale("Stale");
-        SpinPastOneClockTick();
+        SpinFor(20'000);   // 20µs > Frame 예산 1µs. 분해능(QPC 100ns)보다 충분히 길다
     };
     loop.Advance(cb);
     ALICE_CHECK_EQ(Profiler::BudgetViolationCount() - before, static_cast<u64>(1));
@@ -330,5 +389,29 @@ ALICE_TEST(FrameLoop, BudgetsThatAreNotAMapAreDiagnosed) {
     ALICE_REQUIRE(doc::ParseDocument("schema: alice/project/1\n", doc::Syntax::Yaml, "p.yaml", project, parse));
     ALICE_CHECK(ApplyProjectBudgets(project.root, none).empty());
     ALICE_CHECK(none.Empty());
+    Profiler::ClearBudgets();
+}
+
+ALICE_TEST(FrameLoop, SchemaAndRuntimeAgreeOnBudgetMinimum) {
+    // 플레이어는 예산 진단에 실패하면 시작하지 않는다. 그러니 alice check(스키마)가 통과시킨 문서를
+    // 런타임이 거부하면 안 된다 — 둘의 하한이 같아야 한다.
+    struct Case { const char* value; bool ok; };
+    const Case cases[] = {{"16.6", true}, {"0.001", true}, {"0.0009", false}, {"0", false}, {"-1", false}};
+    const schema::Registry& registry = schema::Registry::Global();
+    const schema::SchemaPtr projectSchema = registry.Find("alice/project/1");
+    ALICE_REQUIRE(projectSchema != nullptr);
+    for (const Case& c : cases) {
+        const std::string text = std::string("schema: alice/project/1\nname: P\nstartScene: s.scene.yaml\n"
+                                             "budgets:\n  Frame: ") + c.value + "\n";
+        doc::Document project;
+        DiagnosticBag parse;
+        ALICE_REQUIRE(doc::ParseDocument(text, doc::Syntax::Yaml, "project.yaml", project, parse));
+        DiagnosticBag checked;
+        const bool schemaOk = schema::Validate(project.root, *projectSchema, registry, checked);
+        DiagnosticBag applied;
+        ApplyProjectBudgets(project.root, applied);
+        ALICE_CHECK_MSG(schemaOk == c.ok, std::string("schema verdict for ") + c.value + ": " + checked.ToPretty());
+        ALICE_CHECK_MSG(!applied.HasErrors() == c.ok, std::string("runtime verdict for ") + c.value);
+    }
     Profiler::ClearBudgets();
 }

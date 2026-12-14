@@ -2,8 +2,9 @@
 // AliceEngine-Singularity — Runtime/Engine/FrameLoop.cpp
 //
 // 계약은 헤더에 있다. 여기서 지키는 것은 순서다:
-// 시계 → 클램프(로그) → BeginFrame → 스텝들 → 렌더 → EndFrame.
-// EndFrame 이 예산 검사를 하므로 존 "Frame" 은 EndFrame 전에 닫혀야 한다.
+// 시계 → 클램프(로그) → BeginFrame → 스텝들 → 소리 → 렌더 → EndFrame → present.
+// EndFrame 이 예산 검사를 하므로 존 "Frame" 은 EndFrame 전에 닫혀야 하고,
+// present(vsync 대기)는 그 뒤라야 예산이 일이 아니라 기다림을 재지 않는다.
 #include "Runtime/Engine/FrameLoop.h"
 
 #include "Foundation/Log.h"
@@ -11,6 +12,7 @@
 #include "Foundation/Time.h"
 
 #include <cmath>
+#include <limits>
 
 namespace alice::runtime {
 
@@ -38,17 +40,17 @@ Result<FrameLoop> FrameLoop::Create(const FrameLoopConfig& config, IFrameClock& 
                          "project.yaml 의 simulation.tickRate 를 양의 정수로 두거나 "
                          "fixedDeltaSeconds 를 1.0/60.0 같은 양수로 주십시오");
     }
-    const u64 maxDeltaNs = SecondsToNanos(config.maxFrameDeltaSeconds);
-    if (maxDeltaNs < stepNs) {
+    if (config.maxStepsPerFrame == 0 || stepNs > std::numeric_limits<u64>::max() / config.maxStepsPerFrame) {
         return MakeError("runtime.loop.invalid_clamp",
-                         "max frame delta must be finite and at least one fixed step",
-                         "maxFrameDeltaSeconds 를 fixedDeltaSeconds 이상으로 주십시오 (기본 0.1 = 100ms)");
+                         "max steps per frame must be at least 1 and steps x fixed step must fit in u64 nanoseconds",
+                         "maxStepsPerFrame 을 1 이상으로 주십시오 (기본 6 = 60Hz 에서 100ms)");
     }
-    return FrameLoop(config, clock, stepNs, maxDeltaNs);
+    return FrameLoop(config, clock, stepNs);
 }
 
-FrameLoop::FrameLoop(const FrameLoopConfig& config, IFrameClock& clock, u64 stepNs, u64 maxDeltaNs) noexcept
-    : m_config(config), m_clock(&clock), m_stepNs(stepNs), m_maxDeltaNs(maxDeltaNs) {}
+FrameLoop::FrameLoop(const FrameLoopConfig& config, IFrameClock& clock, u64 stepNs) noexcept
+    : m_config(config), m_clock(&clock), m_stepNs(stepNs),
+      m_maxDeltaNs(stepNs * config.maxStepsPerFrame) {}
 
 FrameTiming FrameLoop::Advance(const FrameCallbacks& callbacks) {
     FrameTiming t;
@@ -88,12 +90,17 @@ FrameTiming FrameLoop::Advance(const FrameCallbacks& callbacks) {
             ++t.steps;
         }
         t.alpha = static_cast<f64>(m_accumulatorNs) / static_cast<f64>(m_stepNs);
+        if (callbacks.audio) {
+            ScopedZone audioZone(kAudioZone);
+            callbacks.audio(t);
+        }
         {
             ScopedZone renderZone(kRenderZone);
             if (callbacks.render) callbacks.render(t);
         }
     }
     Profiler::EndFrame();
+    if (callbacks.present) callbacks.present(t);
 
     ++m_frameIndex;
     return t;
@@ -121,12 +128,12 @@ std::vector<AppliedBudget> ApplyProjectBudgets(const doc::Value& projectRoot, Di
             continue;
         }
         const f64 ms = e.value.AsFloat();
-        if (!std::isfinite(ms) || ms <= 0.0) {
-            Diagnostic& d = diagnostics.Error("runtime.budget.non_positive",
-                                              "budget for zone '" + e.key + "' must be a finite positive millisecond value");
+        if (!std::isfinite(ms) || ms < kMinBudgetMs) {
+            Diagnostic& d = diagnostics.Error("runtime.budget.below_minimum",
+                                              "budget for zone '" + e.key + "' must be a finite millisecond value of at least 0.001");
             d.mark = e.value.mark;
             d.path = "budgets." + e.key;
-            d.hint = "0 이하 예산은 매 프레임 초과로 잡혀 로그가 잡음이 됩니다. 60fps 한 프레임이면 16.6 처럼 양수를 쓰고, "
+            d.hint = "0.001ms 미만 예산은 매 프레임 초과로 잡혀 로그가 잡음이 됩니다. 60fps 한 프레임이면 16.6 처럼 양수를 쓰고, "
                      "예산을 끄려면 이 줄을 지우십시오";
             continue;
         }

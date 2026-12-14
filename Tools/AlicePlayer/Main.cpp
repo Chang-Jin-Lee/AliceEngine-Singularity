@@ -12,6 +12,7 @@
 #include "Foundation/Log.h"
 #include "Foundation/StringUtil.h"
 #include "Doc/Document.h"
+#include "Play/Driver.h"
 #include "Play/Game.h"
 #include "Render/Renderer.h"
 #include "Runtime/Engine/FrameLoop.h"
@@ -31,6 +32,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace alice;
@@ -252,21 +254,20 @@ int main() {
     render::Renderer& r = *renderer.Value();
     g_win.resized = false;
 
-    play::Frame frame;
-
     audio::SynthAudio audio;
     audio.SetMuted(opt.mute);
 
-    // 누산·클램프·프로파일러 프레임은 엔진 루프(Runtime/Engine/FrameLoop)가 맡는다.
-    // 상한 8스텝(60Hz 에서 133ms)은 이 플레이어가 원래 쓰던 값 — 창을 끌다 멈춘 뒤 몰아치지 않게.
+    // 누산·클램프·프로파일러 프레임은 엔진 루프(Runtime/Engine/FrameLoop)가, 한 프레임의 순서는
+    // Play/Driver 가 맡는다. 여기 남은 것은 OS 에 닿는 부분뿐이다.
+    // 상한 8 스텝(60Hz 에서 133ms)은 이 플레이어가 원래 쓰던 값 — 창을 끌다 멈춘 뒤 몰아치지 않게.
     runtime::SteadyFrameClock clock;
     runtime::FrameLoopConfig loopConfig;
     loopConfig.fixedDeltaSeconds = game->FixedDelta();
-    loopConfig.maxFrameDeltaSeconds = game->FixedDelta() * 8;
+    loopConfig.maxStepsPerFrame = 8;
     Result<runtime::FrameLoop> loop = runtime::FrameLoop::Create(loopConfig, clock);
     if (!loop) return Fail(loop.Error().message + "\n" + loop.Error().hint);
     {
-        // Game::Load 가 이미 스키마로 검증한 문서다. 예산만 다시 읽어 프로파일러에 건다.
+        // Game::Load 가 이미 스키마(예산 하한 포함)로 검증한 문서다. 예산만 다시 읽어 프로파일러에 건다.
         doc::Document project;
         DiagnosticBag budgetDiags;
         const std::string projectPath = fs::Join(game->Directory(), "project.yaml");
@@ -275,22 +276,14 @@ int main() {
         if (budgetDiags.HasErrors()) return Fail("프로젝트 예산(budgets)이 잘못됐습니다:\n\n" + budgetDiags.ToPretty());
     }
 
-    std::set<std::string> held;
-    bool visible = true;
-    runtime::FrameCallbacks callbacks;
-    callbacks.simulate = [&](const runtime::FixedStep&) { game->Tick(held); };
-    // 스텝이 끝난 직후, 그리기 전에 소리를 낸다 — 전환 전과 같은 순서(Present 의 vsync 대기만큼 늦지 않게).
-    // Play 의 Frame 은 아직 보간하지 않는다(현재 상태만 그린다). alpha 는 쓰지 않는다.
-    callbacks.render = [&](const runtime::FrameTiming&) {
-        for (const play::SoundRequest& s : game->TakeSounds()) {
-            audio.Play(fs::Join(game->ContentRoot(), s.sound), s.volume);
-        }
-        audio.Update();
-        if (!visible) return;
-        game->BuildFrame(frame);
-        r.Draw(frame);
-        r.Present();
-    };
+    play::HostHooks hooks;
+    hooks.sampleInput = [&] { return HeldActions(*game); };
+    hooks.visible = [&] { return g_win.width > 0 && g_win.height > 0 && !IsIconic(g_win.hwnd); };
+    hooks.playSound = [&](const play::SoundRequest& s) { audio.Play(fs::Join(game->ContentRoot(), s.sound), s.volume); };
+    hooks.updateAudio = [&] { audio.Update(); };
+    hooks.draw = [&](const play::Frame& f) { r.Draw(f); };
+    hooks.present = [&] { r.Present(); };
+    play::FrameDriver driver(*game, *loop, std::move(hooks));
     MSG msg;
     while (!g_win.quit) {
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -303,10 +296,8 @@ int main() {
             r.Resize(g_win.width, g_win.height);
             g_win.resized = false;
         }
-        held = HeldActions(*game);
-        visible = g_win.width > 0 && g_win.height > 0 && !IsIconic(g_win.hwnd);
-        loop->Advance(callbacks);
-        if (!visible) Sleep(16);
+        driver.RunFrame();
+        if (!driver.LastFrameVisible()) Sleep(16);
     }
     for (const Diagnostic& d : game->RuntimeDiagnostics().Items()) std::fprintf(stderr, "%s\n", d.ToLine().c_str());
     return 0;
