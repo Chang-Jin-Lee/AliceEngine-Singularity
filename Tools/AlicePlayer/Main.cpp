@@ -215,6 +215,11 @@ int main() {
         game->BuildFrame(shotFrame);
         off.Value()->Draw(shotFrame);
         if (Status s = off.Value()->SaveScreenshot(opt.shot); !s) return Fail(s.Error().message);
+        if (game->LocalAssetCount() > 0) {
+            // 이 그림에는 그 PC 의 개인 애셋(LocalAssets.yaml)이 들어 있다. 저장소·PR·공개 페이지에 올리면 안 된다.
+            std::fprintf(stderr, "주의: 개인 모델 %u개가 그려졌다 (LocalAssets.yaml). 이 스크린샷은 공개하지 마십시오.\n",
+                         game->LocalAssetCount());
+        }
         std::printf("screenshot: %s (tick %llu)\n", opt.shot.c_str(),
                     static_cast<unsigned long long>(game->TickCount()));
         return 0;

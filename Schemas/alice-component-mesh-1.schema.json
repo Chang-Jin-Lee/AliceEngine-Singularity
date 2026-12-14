@@ -6,7 +6,12 @@
     "asset": {
       "type": "string",
       "x-alice-format": "asset-path",
-      "description": "메시 애셋 경로"
+      "description": "모델. 논리 이름(예: characters/guest — 그 PC 의 LocalAssets.yaml, 없으면 게임 폴더 Assets/<이름>.vrm|.glb) 또는 콘텐츠 루트 기준 파일 경로(.glb/.vrm)"
+    },
+    "fallback": {
+      "type": "string",
+      "minLength": 1,
+      "description": "사람이 읽는 이름. 문서 안에서 참조 대상이 된다"
     },
     "materials": {
       "type": "array",

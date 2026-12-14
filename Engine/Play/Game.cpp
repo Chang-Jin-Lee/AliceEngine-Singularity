@@ -77,7 +77,10 @@ struct ActorRt {
     std::string shape;
     Vec4 color{1, 1, 1, 1};
     // mesh
-    std::string meshAsset;
+    std::string meshAsset;     ///< 해석된 파일 경로(못 찾았으면 빈 문자열)
+    std::string meshName;      ///< 문서에 적힌 이름
+    std::string meshFallback;  ///< 모델을 찾으면 숨길 자식 이름
+    bool hiddenByAsset = false;
     // text
     bool hasText = false;
     std::vector<TextPart> text;
@@ -146,6 +149,7 @@ std::string FormatNumber(f64 n, std::string_view fmt) {
 struct Game::Impl {
     std::string dir;
     std::string contentRoot;
+    u32 localAssetCount = 0;   ///< LocalAssets.yaml 로 해석된(개인) 모델 수
     std::string name;
     f64 dt = 1.0 / 60.0;
     u64 tick = 0;
@@ -387,6 +391,7 @@ public:
         if (const Value* actors = scene.root.Find("actors")) {
             for (usize i = 0; i < actors->Size(); ++i) LoadActor(actors->At(i), scenePath, static_cast<usize>(-1));
         }
+        ApplyFallbacks();
         // 변수는 전역이다. 어느 behavior 가 먼저 읽혔는지에 판정이 달라지지 않게, 이름 검사는 전부 읽은 뒤에 한다.
         CheckDeriveShadows();
         for (const CompiledRule& r : m_g.rules)
@@ -474,7 +479,11 @@ private:
                 rt.shape = (*p)["shape"].AsString();
                 rt.color = ReadColor(p->Find("color"), rt.color);
             }
-            if (const Value* m = c->Find("mesh")) rt.meshAsset = (*m)["asset"].AsString();
+            if (const Value* m = c->Find("mesh")) {
+                rt.meshName = (*m)["asset"].AsString();
+                rt.meshFallback = (*m)["fallback"].AsString();
+                rt.meshAsset = ResolveAsset(rt.meshName, (*m)["asset"].mark, file, !rt.meshFallback.empty());
+            }
             if (const Value* t = c->Find("text")) LoadText(*t, file, rt);
             if (const Value* cam = c->Find("camera")) {
                 rt.hasCamera = true;
@@ -641,6 +650,71 @@ private:
         }
     }
 
+    /// 애셋 이름 → 파일. 개인 애셋(그 PC 의 LocalAssets.yaml) → 게임 폴더의 공개 애셋 → 없음(경고).
+    /// 개인 애셋은 저장소에 없으므로, 같은 게임이 그 PC 에서는 개인 캐릭터로, 다른 곳에서는 공개 캐릭터로 돈다.
+    std::string ResolveAsset(const std::string& name, const Mark& mark, const std::string& file, bool hasFallback) {
+        const std::string direct = fs::Join(m_contentRoot, name);
+        if (name.find('.') != std::string::npos && fs::Exists(direct)) return direct;
+        LoadLocalAssets();
+        if (auto it = m_localAssets.find(name); it != m_localAssets.end()) {
+            if (fs::Exists(it->second)) {
+                ++m_g.localAssetCount;
+                return it->second;
+            }
+        }
+        for (const char* ext : {".vrm", ".glb"}) {
+            const std::string pub = fs::Join(m_contentRoot, "Assets/" + name + ext);
+            if (fs::Exists(pub)) return pub;
+        }
+        // fallback 이 있으면 "이 PC 에 개인 모델이 없다" 는 예상된 경우다 → 참고(note). 없으면 아무것도 안 그려지니 경고.
+        Diagnostic& d = hasFallback
+                            ? m_diags.Note("play.asset.missing", Fmt("모델 '{}' 가 없어 fallback 을 그린다", name))
+                            : m_diags.Warning("play.asset.missing", Fmt("모델 '{}' 를 찾지 못해 아무것도 그리지 않는다", name));
+        d.file = file;
+        d.mark = mark;
+        d.hint = Fmt("공개 모델은 게임 폴더 Assets/{}.vrm (또는 .glb) 에 CREDITS.md 와 함께 둔다. "
+                     "개인 모델은 Games/LocalAssets.yaml(저장소에 올라가지 않음)의 assets 에 '{}: <경로>' 를 적는다",
+                     name, name);
+        return {};
+    }
+
+    void LoadLocalAssets() {
+        if (m_localLoaded) return;
+        m_localLoaded = true;
+        // 게임 폴더 → 그 위(Games/) 순서로 찾는다. 처음 찾은 것 하나만 쓴다.
+        for (const std::string& dir : {m_g.dir, fs::ParentPath(m_g.dir)}) {
+            const std::string path = fs::Join(dir, "LocalAssets.yaml");
+            if (!fs::Exists(path)) continue;
+            doc::Document d;
+            if (!LoadChecked(path, "alice/local-assets/1", d)) return;
+            std::map<std::string, std::string> roots;
+            if (const Value* r = d.root.Find("roots")) {
+                for (const doc::MapEntry& e : r->Entries()) roots[e.key] = e.value.AsString();
+            }
+            if (const Value* a = d.root.Find("assets")) {
+                for (const doc::MapEntry& e : a->Entries()) {
+                    std::string p = e.value.AsString();
+                    for (const auto& [k, v] : roots) {
+                        const std::string token = "{" + k + "}";
+                        for (usize at = p.find(token); at != std::string::npos; at = p.find(token)) p.replace(at, token.size(), v);
+                    }
+                    m_localAssets[e.key] = p;
+                }
+            }
+            return;
+        }
+    }
+
+    void ApplyFallbacks() {
+        for (usize i = 0; i < m_g.actors.size(); ++i) {
+            const ActorRt& a = m_g.actors[i];
+            if (a.meshFallback.empty() || a.meshAsset.empty()) continue;
+            for (ActorRt& c : m_g.actors) {
+                if (c.parent == i && c.name == a.meshFallback) c.hiddenByAsset = true;
+            }
+        }
+    }
+
     void CheckDeriveShadows() {
         std::vector<DeriveEntry> kept;
         for (DeriveEntry& d : m_g.derive) {
@@ -734,6 +808,8 @@ private:
     DiagnosticBag& m_diags;
     std::string m_contentRoot;
     std::set<std::string> m_loadedBehaviors;
+    bool m_localLoaded = false;
+    std::map<std::string, std::string> m_localAssets;
 };
 
 } // namespace
@@ -765,7 +841,7 @@ void Game::BuildFrame(Frame& out) const {
         const Vec3 r = g.EvalVec3(a.bind.rotation, a.rotation);
         const Vec3 s = g.EvalVec3(a.bind.scale, a.scale);
         Mat4 local = Mat4::TRS(p, r, s);
-        bool vis = a.active;
+        bool vis = a.active && !a.hiddenByAsset;
         if (a.bind.visible.expr) {
             Value v;
             vis = vis && g.Eval(a.bind.visible, v) && Truthy(v);
@@ -843,6 +919,7 @@ std::vector<SoundRequest> Game::TakeSounds() { return std::exchange(m_impl->soun
 const std::string& Game::Name() const { return m_impl->name; }
 const std::string& Game::Directory() const { return m_impl->dir; }
 const std::string& Game::ContentRoot() const { return m_impl->contentRoot; }
+u32 Game::LocalAssetCount() const { return m_impl->localAssetCount; }
 f64 Game::FixedDelta() const { return m_impl->dt; }
 u64 Game::TickCount() const { return m_impl->tick; }
 math::Vec2i Game::WindowSize() const { return m_impl->window; }

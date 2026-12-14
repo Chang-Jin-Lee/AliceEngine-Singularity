@@ -164,6 +164,27 @@ actors:
           - 0
           - 0
     children:
+      # 카트를 미는 직원. 그 PC 의 Games/LocalAssets.yaml 에 characters/server 가 있으면 그 모델(개인 애셋),
+      # 없으면 아래 ServerFigure(기본 도형). 모델 앞은 +Z — 90° 돌려 진행 방향(+X)을 보게 한다.
+      - name: Server
+        transform: { position: [-1.0, 0, 0], rotation: [0, 90, 0] }
+        components:
+          mesh: { asset: characters/server, fallback: ServerFigure }
+        children:
+          - name: ServerFigure
+            children:
+              - name: ServerBody
+                transform:
+                  position: [0, 0.6, 0]
+                  scale: [0.45, 1.2, 0.35]
+                components:
+                  primitive: { shape: cylinder, color: "#f2f2f2" }
+              - name: ServerHead
+                transform:
+                  position: [0, 1.45, 0]
+                  scale: [0.38, 0.38, 0.38]
+                components:
+                  primitive: { shape: sphere, color: "#ffe0c8" }
       - name: CartBase
         transform: { position: [0, 0.28, 0], scale: [1.1, 0.12, 0.75] }
         components:
@@ -245,6 +266,8 @@ actors:
                   - 0.42 - math.abs(q) * 0.06
                   - 0
   # ── 손님 (프리미티브. LocalAssets 가 있으면 다음 단계에서 캐릭터 메시로 바뀐다) ──
+  # 손님. 공개 저장소에는 VRoid 공식 샘플(Assets/characters/guest.vrm, CREDITS.md)이 있고,
+  # 그 PC 의 LocalAssets.yaml 에 characters/guest 가 있으면 개인 모델이 이긴다. 둘 다 없으면 GuestFigure.
   - name: Guest
     components:
       bind:
@@ -253,16 +276,28 @@ actors:
           - 0
           - 1.35
     children:
-      - name: GuestBody
-        transform: { position: [0, 0.55, 0], scale: [0.5, 1.1, 0.4] }
+      # 모델 앞은 +Z. 200° 돌려 카메라(-Z)를 보면서 카트가 오는 쪽으로 살짝 고개를 돌린다.
+      - name: GuestModel
+        transform: { rotation: [0, 200, 0] }
         components:
-          primitive: { shape: cylinder, color: "#7fb3e6" }
-          bind:
-            color: math.select(order % 2 == 0, "#7fb3e6", "#c99ae0")
-      - name: GuestHead
-        transform: { position: [0, 1.38, 0], scale: [0.42, 0.42, 0.42] }
-        components:
-          primitive: { shape: sphere, color: "#ffe0c8" }
+          mesh: { asset: characters/guest, fallback: GuestFigure }
+        children:
+          - name: GuestFigure
+            children:
+              - name: GuestBody
+                transform:
+                  position: [0, 0.55, 0]
+                  scale: [0.5, 1.1, 0.4]
+                components:
+                  primitive: { shape: cylinder, color: "#7fb3e6" }
+                  bind:
+                    color: math.select(order % 2 == 0, "#7fb3e6", "#c99ae0")
+              - name: GuestHead
+                transform:
+                  position: [0, 1.38, 0]
+                  scale: [0.42, 0.42, 0.42]
+                components:
+                  primitive: { shape: sphere, color: "#ffe0c8" }
       - name: GuestSpoon
         components:
           primitive: { shape: cube, color: "#c9c9d6" }

@@ -322,3 +322,69 @@ ALICE_TEST(PlayReview, VariableDeclaredInLaterBehaviorIsKnown) {
     auto game = play::Game::Load(g.Path(), diags);
     ALICE_REQUIRE_MSG(game != nullptr, diags.ToPretty());
 }
+
+// ── 모델 애셋 해석 (MON-08) ─────────────────────────────────────────────────
+namespace {
+const char* kMeshActor =
+    "  - name: Box\n    components:\n      mesh: { asset: characters/x, fallback: Fig }\n"
+    "    children:\n      - name: Fig\n        components:\n          primitive: { shape: cube }\n";
+
+usize SeverityCount(const DiagnosticBag& bag, std::string_view code, Severity sev) {
+    usize n = 0;
+    for (const Diagnostic& d : bag.Items())
+        if (d.code == code && d.severity == sev) ++n;
+    return n;
+}
+} // namespace
+
+ALICE_TEST(PlayAssets, MissingModelDrawsFallbackWithNote) {
+    MiniGame g(kMeshActor);
+    DiagnosticBag diags;
+    auto game = play::Game::Load(g.Path(), diags);
+    ALICE_REQUIRE_MSG(game != nullptr, diags.ToPretty());
+    ALICE_CHECK_EQ(static_cast<u64>(SeverityCount(diags, "play.asset.missing", Severity::Note)), 1u);
+    play::Frame f;
+    game->BuildFrame(f);
+    ALICE_CHECK(f.meshes.empty());
+    ALICE_CHECK_EQ(static_cast<u64>(f.primitives.size()), 1u);
+}
+
+ALICE_TEST(PlayAssets, PublicModelHidesFallback) {
+    MiniGame g(kMeshActor);
+    std::filesystem::create_directories(g.dir / "Assets" / "characters");
+    g.Write("Assets/characters/x.glb", "glTF");
+    DiagnosticBag diags;
+    auto game = play::Game::Load(g.Path(), diags);
+    ALICE_REQUIRE(game != nullptr);
+    play::Frame f;
+    game->BuildFrame(f);
+    ALICE_REQUIRE(f.meshes.size() == 1);
+    ALICE_CHECK(f.meshes[0].asset.ends_with("Assets/characters/x.glb"));
+    ALICE_CHECK(f.primitives.empty());
+    ALICE_CHECK_EQ(game->LocalAssetCount(), 0u);
+}
+
+ALICE_TEST(PlayAssets, LocalAssetsOverridePublicModel) {
+    MiniGame g(kMeshActor);
+    std::filesystem::create_directories(g.dir / "Assets" / "characters");
+    g.Write("Assets/characters/x.glb", "glTF");
+    g.Write("private.vrm", "glTF");
+    g.Write("LocalAssets.yaml", "schema: alice/local-assets/1\nroots: { mine: \"" + g.Path() +
+                                    "\" }\nassets:\n  characters/x: \"{mine}/private.vrm\"\n");
+    DiagnosticBag diags;
+    auto game = play::Game::Load(g.Path(), diags);
+    ALICE_REQUIRE_MSG(game != nullptr, diags.ToPretty());
+    play::Frame f;
+    game->BuildFrame(f);
+    ALICE_REQUIRE(f.meshes.size() == 1);
+    ALICE_CHECK(f.meshes[0].asset.ends_with("private.vrm"));
+    ALICE_CHECK_EQ(game->LocalAssetCount(), 1u);
+}
+
+ALICE_TEST(PlayAssets, MissingModelWithoutFallbackWarns) {
+    MiniGame g("  - name: Box\n    components:\n      mesh: { asset: characters/x }\n");
+    DiagnosticBag diags;
+    auto game = play::Game::Load(g.Path(), diags);
+    ALICE_REQUIRE(game != nullptr);
+    ALICE_CHECK_EQ(static_cast<u64>(SeverityCount(diags, "play.asset.missing", Severity::Warning)), 1u);
+}
