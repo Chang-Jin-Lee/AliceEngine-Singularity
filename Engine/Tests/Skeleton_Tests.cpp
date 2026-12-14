@@ -3,10 +3,12 @@
 #include "TestFramework.h"
 
 #include "Asset/Gltf.h"
+#include "Asset/Pose.h"
 #include "Asset/Skeleton.h"
 #include "Foundation/Math.h"
 
 #include <cmath>
+#include <iterator>
 #include <vector>
 
 using namespace alice;
@@ -171,4 +173,125 @@ ALICE_TEST(Skeleton, SkinPoseCopiesUnskinnedPrimitive) {
     asset::SkinPose(m, ChildZ90(), out);   // 포즈가 있어도 비스킨은 구운 그대로
     ALICE_REQUIRE(out.size() == 2 && out[1].size() == 1);
     ALICE_CHECK(Near(Pos(out[1][0]), {5, 6, 7}));
+}
+
+// ── MON-09 S4: 절차 포즈 idle · walk · wave ──────────────────────────────────
+
+namespace {
+
+constexpr const char* kHumanBones[] = {
+    "hips", "spine", "chest", "leftUpperLeg", "leftLowerLeg", "rightUpperLeg", "rightLowerLeg",
+    "leftUpperArm", "rightUpperArm", "leftLowerArm", "rightLowerArm",
+};
+
+/// 휴머노이드 11뼈, 바인드 회전은 단위. 관절 i = kHumanBones[i].
+/// mirrored = true 면 왼팔을 -X 쪽에 둔다(앞이 -Z 인 VRM 0.x 바인드).
+asset::Skeleton Humanoid(bool mirrored = false) {
+    asset::Skeleton sk;
+    sk.joints.resize(std::size(kHumanBones));
+    for (usize i = 0; i < std::size(kHumanBones); ++i) {
+        sk.humanoid[kHumanBones[i]] = static_cast<i32>(i);
+        if (i > 0) sk.joints[i].parent = 0;
+    }
+    const float side = mirrored ? -1.0f : 1.0f;
+    sk.joints[7].t = {side, 1, 0};    // leftUpperArm
+    sk.joints[8].t = {-side, 1, 0};   // rightUpperArm
+    return sk;
+}
+
+usize Bone(const asset::Skeleton& sk, const char* name) { return static_cast<usize>(sk.humanoid.find(name)->second); }
+
+bool NearQ(const math::Vec4& a, const math::Vec4& b, float eps = 1e-5f) {
+    return std::fabs(a.x - b.x) < eps && std::fabs(a.y - b.y) < eps && std::fabs(a.z - b.z) < eps &&
+           std::fabs(a.w - b.w) < eps;
+}
+
+bool IsNoOverride(const math::Vec4& q) { return q.x == 0 && q.y == 0 && q.z == 0 && q.w == 0; }
+
+math::Mat4 Rot(const math::Vec4& q) { return math::Mat4::RotationQuat(q.x, q.y, q.z, q.w); }
+
+} // namespace
+
+ALICE_TEST(Skeleton, ProceduralPoseUnknownNameIsEmpty) {
+    const asset::Skeleton sk = Humanoid();
+    ALICE_CHECK(asset::ProceduralPose(sk, "dance", 0.0).empty());
+    ALICE_CHECK(asset::ProceduralPose(sk, "", 0.0).empty());
+    ALICE_CHECK(asset::ProceduralPose(sk, "Walk", 0.0).empty());   // 대소문자 구분
+}
+
+ALICE_TEST(Skeleton, ProceduralPoseWalkRepeatsEverySecond) {
+    const asset::Skeleton sk = Humanoid();
+    for (double t : {0.1, 0.37, 2.8}) {
+        const auto a = asset::ProceduralPose(sk, "walk", t);
+        const auto b = asset::ProceduralPose(sk, "walk", t + 1.0);
+        const auto c = asset::ProceduralPose(sk, "walk", t + 0.5);
+        ALICE_REQUIRE(a.size() == sk.joints.size());
+        ALICE_REQUIRE(b.size() == a.size() && c.size() == a.size());
+        bool halfDiffers = false;
+        for (usize i = 0; i < a.size(); ++i) {
+            ALICE_CHECK(NearQ(a[i], b[i]));
+            if (!NearQ(a[i], c[i], 1e-3f)) halfDiffers = true;
+        }
+        ALICE_CHECK(halfDiffers);
+    }
+}
+
+ALICE_TEST(Skeleton, ProceduralPoseRestLowersArmsSeventyDegrees) {
+    const asset::Skeleton sk = Humanoid();
+    const float c70 = std::cos(math::Radians(70.0f)), s70 = std::sin(math::Radians(70.0f));
+    // idle 은 팔에 rest 만 있다: 왼팔 +X → (cos70, -sin70, 0), 오른팔 -X → (-cos70, -sin70, 0).
+    const auto idle = asset::ProceduralPose(sk, "idle", 0.3);
+    ALICE_REQUIRE(idle.size() == sk.joints.size());
+    ALICE_CHECK(Near(Rot(idle[Bone(sk, "leftUpperArm")]).TransformDirection({1, 0, 0}), {c70, -s70, 0}));
+    ALICE_CHECK(Near(Rot(idle[Bone(sk, "rightUpperArm")]).TransformDirection({-1, 0, 0}), {-c70, -s70, 0}));
+    // walk·wave 에도 rest 가 들어 있다: 왼팔은 여전히 아래쪽(-Y)을 향한다.
+    for (const char* pose : {"walk", "wave"}) {
+        const auto q = asset::ProceduralPose(sk, pose, 0.3);
+        ALICE_REQUIRE(q.size() == sk.joints.size());
+        ALICE_CHECK(Rot(q[Bone(sk, "leftUpperArm")]).TransformDirection({1, 0, 0}).y < -0.8f);
+    }
+    // wave 의 오른팔은 들려 있다(+Y).
+    const auto wave = asset::ProceduralPose(sk, "wave", 0.3);
+    ALICE_CHECK(Rot(wave[Bone(sk, "rightUpperArm")]).TransformDirection({-1, 0, 0}).y > 0.3f);
+}
+
+ALICE_TEST(Skeleton, ProceduralPoseSkipsBonesWithoutHumanoidName) {
+    asset::Skeleton sk;
+    sk.joints.resize(3);
+    sk.humanoid["spine"] = 1;
+    sk.humanoid["tail"] = 2;   // 휴머노이드 표에 없는 이름
+    const auto q = asset::ProceduralPose(sk, "idle", 1.0);
+    ALICE_REQUIRE(q.size() == 3);
+    ALICE_CHECK(IsNoOverride(q[0]));
+    ALICE_CHECK(!IsNoOverride(q[1]));
+    ALICE_CHECK(IsNoOverride(q[2]));
+    // 팔이 없는 스켈레톤도 walk 는 비어 있지 않은 "덮어쓰지 않음" 배열이다.
+    const auto w = asset::ProceduralPose(sk, "walk", 0.2);
+    ALICE_REQUIRE(w.size() == 3);
+    for (const auto& r : w) ALICE_CHECK(IsNoOverride(r));
+}
+
+ALICE_TEST(Skeleton, ProceduralPoseMultipliesBindOnTheLeft) {
+    asset::Skeleton sk = Humanoid();
+    const usize chest = Bone(sk, "chest");
+    sk.joints[chest].r = {0.0f, kHalfSqrt2, 0.0f, kHalfSqrt2};   // 바인드 Y 90°
+    // t = 1: sin(2π·0.25) = 1 → qDelta = X +2°.
+    const auto q = asset::ProceduralPose(sk, "idle", 1.0);
+    ALICE_REQUIRE(q.size() == sk.joints.size());
+    // q = qBind ⊗ qDelta → 행벡터로는 delta 먼저, bind 나중.
+    const math::Mat4 want = math::Mat4::RotationAxis({1, 0, 0}, math::Radians(2.0f)) *
+                            Rot(sk.joints[chest].r);
+    const math::Mat4 got = Rot(q[chest]);
+    for (const math::Vec3 v : {math::Vec3{1, 0, 0}, math::Vec3{0, 1, 0}, math::Vec3{0, 0, 1}}) {
+        ALICE_CHECK(Near(got.TransformDirection(v), want.TransformDirection(v)));
+    }
+}
+
+ALICE_TEST(Skeleton, ProceduralPoseMirroredBindKeepsArmsDown) {
+    // 왼팔이 -X 쪽인 바인드(VRM 0.x)에서도 rest 는 팔을 아래로 내린다(위로 올리지 않는다).
+    const asset::Skeleton sk = Humanoid(true);
+    const auto q = asset::ProceduralPose(sk, "idle", 0.0);
+    ALICE_REQUIRE(q.size() == sk.joints.size());
+    ALICE_CHECK(Rot(q[Bone(sk, "leftUpperArm")]).TransformDirection({-1, 0, 0}).y < -0.9f);
+    ALICE_CHECK(Rot(q[Bone(sk, "rightUpperArm")]).TransformDirection({1, 0, 0}).y < -0.9f);
 }

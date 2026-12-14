@@ -88,7 +88,7 @@ alice_module(Alice.Verbs
 alice_module(Alice.Asset
     FOLDER "Engine"
     DEPS Alice.Doc
-    SOURCES Asset/Gltf.h Asset/Gltf.cpp Asset/Skeleton.h Asset/Skeleton.cpp
+    SOURCES Asset/Gltf.h Asset/Gltf.cpp Asset/Skeleton.h Asset/Skeleton.cpp Asset/Pose.h Asset/Pose.cpp
 )
 
 # ── Play ────────────────────────────────────────────────────────────────────
