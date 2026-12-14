@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/empty_key.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.empty_key",
+      "severity": "error",
+      "line": 4,
+      "column": 1,
+      "path": "",
+      "message": "키가 비어 있다",
+      "hint": "키 이름을 적거나 이 줄을 지워라"
+    }
+  ]
+}

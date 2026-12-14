@@ -1,0 +1,2 @@
+// expect: doc.json.duplicate_key
+{ "schema": "alice/material/1", "name": "A", "name": "B" }

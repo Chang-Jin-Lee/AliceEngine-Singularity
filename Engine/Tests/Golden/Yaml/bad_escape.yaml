@@ -1,0 +1,4 @@
+# expect: doc.parse.bad_escape
+schema: alice/actor/1
+name: "Cr\u12"
+tags: ["\uZZZZ"]

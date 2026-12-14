@@ -1,0 +1,2 @@
+// expect: doc.json.unterminated_string
+{ "schema": "alice/material/1", "name": "Steel

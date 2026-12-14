@@ -1,0 +1,3 @@
+# expect: doc.parse.scalar_trailing
+schema: alice/material/1
+name: "Steel" plate

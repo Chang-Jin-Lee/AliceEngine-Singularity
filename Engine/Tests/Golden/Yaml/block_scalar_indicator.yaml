@@ -1,0 +1,5 @@
+# expect: doc.parse.block_scalar_indicator
+schema: alice/material/1
+name: Steel
+notes: |x
+  hello

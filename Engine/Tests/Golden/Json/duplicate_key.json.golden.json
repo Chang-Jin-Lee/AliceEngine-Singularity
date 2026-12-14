@@ -1,0 +1,14 @@
+{
+  "input": "Json/duplicate_key.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.duplicate_key",
+      "severity": "error",
+      "line": 2,
+      "column": 46,
+      "path": "",
+      "message": "키 'name' 가 이미 있다",
+      "hint": ""
+    }
+  ]
+}

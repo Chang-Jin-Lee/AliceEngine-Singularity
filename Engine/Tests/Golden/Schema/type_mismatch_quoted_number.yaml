@@ -1,0 +1,5 @@
+# expect: schema.type_mismatch
+schema: alice/material/1
+name: Steel
+params:
+  metallic: "0.5"

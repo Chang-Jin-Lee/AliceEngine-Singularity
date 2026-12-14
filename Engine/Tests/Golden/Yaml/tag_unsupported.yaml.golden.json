@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/tag_unsupported.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.tag_unsupported",
+      "severity": "error",
+      "line": 3,
+      "column": 7,
+      "path": "",
+      "message": "태그(!)를 지원하지 않는다",
+      "hint": "타입은 스키마가 정한다. 태그를 지워라"
+    }
+  ]
+}

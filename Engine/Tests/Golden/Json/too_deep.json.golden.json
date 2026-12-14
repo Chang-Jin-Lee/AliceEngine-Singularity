@@ -1,0 +1,32 @@
+{
+  "input": "Json/too_deep.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.too_deep",
+      "severity": "error",
+      "line": 3,
+      "column": 66,
+      "path": "",
+      "message": "중첩이 너무 깊다 (한계 64)",
+      "hint": ""
+    },
+    {
+      "code": "doc.json.expected_separator",
+      "severity": "error",
+      "line": 3,
+      "column": 66,
+      "path": "",
+      "message": "',' 또는 ']' 가 와야 한다. '[' 를 만났다",
+      "hint": ""
+    },
+    {
+      "code": "doc.json.trailing",
+      "severity": "error",
+      "line": 3,
+      "column": 132,
+      "path": "",
+      "message": "최상위 값 뒤에 남은 내용이 있다: ']'",
+      "hint": "JSON 문서에는 최상위 값이 하나만 온다"
+    }
+  ]
+}

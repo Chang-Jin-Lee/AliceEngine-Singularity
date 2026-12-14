@@ -1,0 +1,14 @@
+{
+  "input": "Schema/too_few_items_exact_length.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.too_few_items",
+      "severity": "error",
+      "line": 4,
+      "column": 24,
+      "path": "transform.position",
+      "message": "항목이 2개인데 최소 3개가 필요하다",
+      "hint": "길이가 정확히 3이어야 한다"
+    }
+  ]
+}

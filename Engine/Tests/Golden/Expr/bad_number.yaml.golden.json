@@ -1,0 +1,14 @@
+{
+  "input": "Expr/bad_number.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.bad_number",
+      "severity": "error",
+      "line": 6,
+      "column": 22,
+      "path": "rules[0].when",
+      "message": "숫자로 읽을 수 없다: 1.2.3",
+      "hint": ""
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "input": "Expr/expected_value.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.expected_value",
+      "severity": "error",
+      "line": 6,
+      "column": 31,
+      "path": "rules[0].when",
+      "message": "식이 갑자기 끝났다",
+      "hint": "이름, 숫자, 문자열, 또는 괄호로 시작해야 한다"
+    }
+  ]
+}

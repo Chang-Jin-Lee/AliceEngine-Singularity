@@ -1,0 +1,2 @@
+// expect: doc.json.unterminated_comment
+{ "schema": "alice/material/1" /* 닫히지 않는다

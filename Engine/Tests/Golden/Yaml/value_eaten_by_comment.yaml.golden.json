@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/value_eaten_by_comment.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.value_eaten_by_comment",
+      "severity": "error",
+      "line": 5,
+      "column": 3,
+      "path": "",
+      "message": "'baseColor' 의 값이 주석으로 해석되어 사라졌다",
+      "hint": "YAML 에서 공백 뒤의 '#' 는 주석이다. 따옴표로 감싸라: baseColor: \"#ff8800\""
+    }
+  ]
+}

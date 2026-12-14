@@ -1,0 +1,4 @@
+# expect: doc.parse.unexpected_indent
+schema: alice/material/1
+name: Steel
+    shader: pbr
