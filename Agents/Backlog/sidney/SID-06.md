@@ -1,7 +1,7 @@
 # SID-06 · 프레임 루프와 고정 시간 스텝
 
 ```
-상태: 리뷰
+상태: 완료
 크기: M
 선행: SID-02
 담당: Claude (hub, sidney/SID-06-frame-loop)
