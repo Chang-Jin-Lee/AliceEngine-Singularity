@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/unexpected_indent_map.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.unexpected_indent",
+      "severity": "error",
+      "line": 4,
+      "column": 5,
+      "path": "",
+      "message": "들여쓰기가 형제 키보다 깊다",
+      "hint": "위 키의 값으로 만들려면 그 키를 'key:' 로 끝내라. 아니면 0칸에 맞춰라"
+    }
+  ]
+}

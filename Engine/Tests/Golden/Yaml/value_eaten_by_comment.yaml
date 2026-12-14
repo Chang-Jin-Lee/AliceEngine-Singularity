@@ -1,0 +1,5 @@
+# expect: doc.parse.value_eaten_by_comment
+schema: alice/material/1
+name: Steel
+params:
+  baseColor: #ff8800

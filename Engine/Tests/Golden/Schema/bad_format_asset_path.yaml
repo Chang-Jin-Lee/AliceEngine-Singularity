@@ -1,0 +1,6 @@
+# expect: schema.bad_format
+schema: alice/actor/1
+name: Crate
+components:
+  mesh:
+    asset: meshes\cube.mesh

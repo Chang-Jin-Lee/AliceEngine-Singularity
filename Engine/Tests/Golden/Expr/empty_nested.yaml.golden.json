@@ -1,0 +1,14 @@
+{
+  "input": "Expr/empty_nested.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.empty",
+      "severity": "error",
+      "line": 12,
+      "column": 27,
+      "path": "rules[0].do[0].log.write.fields.when",
+      "message": "식이 비어 있다",
+      "hint": ""
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/complex_key_unsupported.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.complex_key_unsupported",
+      "severity": "error",
+      "line": 4,
+      "column": 1,
+      "path": "",
+      "message": "복합 키(? ...)를 지원하지 않는다",
+      "hint": "키는 항상 문자열이어야 한다"
+    }
+  ]
+}

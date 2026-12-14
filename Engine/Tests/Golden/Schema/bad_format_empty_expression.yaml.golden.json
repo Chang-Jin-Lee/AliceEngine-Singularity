@@ -1,0 +1,14 @@
+{
+  "input": "Schema/bad_format_empty_expression.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.bad_format",
+      "severity": "error",
+      "line": 5,
+      "column": 11,
+      "path": "rules[0].when",
+      "message": "'  ' 는 expression 형식이 아니다",
+      "hint": "식이 비어 있다"
+    }
+  ]
+}

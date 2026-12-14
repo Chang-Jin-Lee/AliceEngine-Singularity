@@ -1,0 +1,4 @@
+# expect: doc.parse.flow_expected_separator
+schema: alice/actor/1
+name: Crate
+tags: ["pickup" "physics"]

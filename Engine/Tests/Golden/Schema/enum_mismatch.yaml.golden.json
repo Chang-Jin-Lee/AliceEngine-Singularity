@@ -1,0 +1,15 @@
+{
+  "input": "Schema/enum_mismatch.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.enum_mismatch",
+      "severity": "error",
+      "line": 4,
+      "column": 9,
+      "path": "shader",
+      "message": "'pbrr' 는 허용된 값이 아니다",
+      "hint": "'pbr' 을(를) 뜻했는가? 허용값: pbr, unlit, toon, custom",
+      "suggestion": "pbr"
+    }
+  ]
+}

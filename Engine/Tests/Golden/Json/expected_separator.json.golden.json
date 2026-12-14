@@ -1,0 +1,32 @@
+{
+  "input": "Json/expected_separator.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.expected_separator",
+      "severity": "error",
+      "line": 2,
+      "column": 32,
+      "path": "",
+      "message": "',' 또는 '}}' 가 와야 한다. '\"' 를 만났다",
+      "hint": ""
+    },
+    {
+      "code": "doc.json.expected_key",
+      "severity": "error",
+      "line": 2,
+      "column": 33,
+      "path": "",
+      "message": "객체의 키가 와야 한다. 'n' 를 만났다",
+      "hint": "JSON 의 키는 반드시 겹따옴표 문자열이다"
+    },
+    {
+      "code": "doc.json.expected_separator",
+      "severity": "error",
+      "line": 3,
+      "column": 19,
+      "path": "",
+      "message": "',' 또는 ']' 가 와야 한다. '2' 를 만났다",
+      "hint": ""
+    }
+  ]
+}

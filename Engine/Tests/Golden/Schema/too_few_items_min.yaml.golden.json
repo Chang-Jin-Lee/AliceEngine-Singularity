@@ -1,0 +1,14 @@
+{
+  "input": "Schema/too_few_items_min.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.too_few_items",
+      "severity": "error",
+      "line": 4,
+      "column": 8,
+      "path": "rules",
+      "message": "항목이 0개인데 최소 1개가 필요하다",
+      "hint": ""
+    }
+  ]
+}

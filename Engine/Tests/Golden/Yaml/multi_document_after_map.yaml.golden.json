@@ -1,0 +1,32 @@
+{
+  "input": "Yaml/multi_document_after_map.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.expected_key",
+      "severity": "error",
+      "line": 6,
+      "column": 1,
+      "path": "",
+      "message": "'키: 값' 형태가 아니다: ---",
+      "hint": "콜론 뒤에는 공백이 있어야 한다. 값에 콜론이 들어가면 따옴표로 감싸라"
+    },
+    {
+      "code": "doc.parse.duplicate_key",
+      "severity": "error",
+      "line": 7,
+      "column": 1,
+      "path": "",
+      "message": "키 'schema' 가 이 맵에 이미 있다",
+      "hint": "덮어쓰기를 의도했다면 위쪽 정의를 지워라. 목록이 필요하면 시퀀스를 쓰라"
+    },
+    {
+      "code": "doc.parse.duplicate_key",
+      "severity": "error",
+      "line": 8,
+      "column": 1,
+      "path": "",
+      "message": "키 'name' 가 이 맵에 이미 있다",
+      "hint": "덮어쓰기를 의도했다면 위쪽 정의를 지워라. 목록이 필요하면 시퀀스를 쓰라"
+    }
+  ]
+}

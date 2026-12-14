@@ -1,0 +1,14 @@
+{
+  "input": "Fixture/unresolved_ref.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.unresolved_ref",
+      "severity": "error",
+      "line": 3,
+      "column": 7,
+      "path": "link",
+      "message": "참조한 스키마를 찾을 수 없다: alice-test/missing/1",
+      "hint": "등록된 스키마: alice-test/golden/1, alice/actor/1, alice/animation/1, alice/behavior/1, alice/component/animator/1, alice/component/audioSource/1, alice/component/bind/1, alice/component/camera/1, alice/component/character2d/1, alice/component/collider/1, alice/component/light/1, alice/component/mesh/1, … (13개 더)"
+    }
+  ]
+}

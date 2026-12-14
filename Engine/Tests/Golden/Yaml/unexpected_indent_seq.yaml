@@ -1,0 +1,6 @@
+# expect: doc.parse.unexpected_indent
+schema: alice/actor/1
+name: Crate
+tags:
+  - pickup
+      - physics

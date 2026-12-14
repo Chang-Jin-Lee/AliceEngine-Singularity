@@ -1,0 +1,14 @@
+{
+  "input": "Expr/wrong_arity.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.wrong_arity",
+      "severity": "error",
+      "line": 6,
+      "column": 16,
+      "path": "rules[0].when",
+      "message": "'input.pressed' 에 인자 2개를 줬는데 1~1개가 필요하다",
+      "hint": "이번 프레임에 눌리기 시작한 행동인지. 인자는 input 문서의 행동 이름"
+    }
+  ]
+}

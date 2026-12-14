@@ -1,0 +1,8 @@
+# expect: verb.unknown
+schema: alice/behavior/1
+name: Golden
+variables: { hp: 3 }
+rules:
+  - when: physics.grounded
+    do:
+      - audio.plya: { sound: sounds/jump.sound.yaml }

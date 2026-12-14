@@ -1,0 +1,6 @@
+# expect: schema.out_of_range
+schema: alice/material/1
+name: Steel
+params:
+  metallic: 1.5
+  roughness: -0.25

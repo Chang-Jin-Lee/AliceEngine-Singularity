@@ -1,0 +1,7 @@
+# expect: schema.bad_format
+schema: alice/behavior/1
+name: Golden
+rules:
+  - when: "  "
+    do:
+      - var.set: { name: hp, value: 1 }

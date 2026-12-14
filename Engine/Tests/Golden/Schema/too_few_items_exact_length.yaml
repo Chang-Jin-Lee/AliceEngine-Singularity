@@ -1,0 +1,4 @@
+# expect: schema.too_few_items
+schema: alice/actor/1
+name: Crate
+transform: { position: [0, 1] }

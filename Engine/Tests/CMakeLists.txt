@@ -33,7 +33,8 @@ if(TARGET Alice.Schema)
 endif()
 
 if(TARGET Alice.Verbs)
-    list(APPEND ALICE_TEST_SOURCES Verbs_Tests.cpp)
+    # 골든 진단은 파싱·스키마·동사 검사를 전부 거치므로 Verbs 가 있을 때만 붙는다.
+    list(APPEND ALICE_TEST_SOURCES Verbs_Tests.cpp Diagnostics_Golden_Tests.cpp)
     list(APPEND ALICE_TEST_DEPS Alice.Verbs)
 endif()
 

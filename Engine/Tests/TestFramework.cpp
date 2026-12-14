@@ -30,6 +30,8 @@ void Registry::Add(std::string suite, std::string name, CaseFn fn) {
 
 namespace {
 
+bool g_updateGolden = false;
+
 std::string FullName(const Registry::Entry& e) { return e.suite + "." + e.name; }
 
 std::string ResultsToJson(const std::vector<CaseResult>& results, u32 passed, u32 failed, f64 totalMs) {
@@ -67,6 +69,8 @@ std::string ResultsToJson(const std::vector<CaseResult>& results, u32 passed, u3
 }
 
 } // namespace
+
+bool UpdateGolden() noexcept { return g_updateGolden; }
 
 int RunAll(const std::string& filter, bool json) {
     const std::vector<Registry::Entry>& entries = Registry::Instance().Entries();
@@ -127,6 +131,8 @@ int Main(int argc, char** argv) {
         const std::string_view arg = argv[i];
         if (arg == "--json") {
             json = true;
+        } else if (arg == "--update-golden") {
+            g_updateGolden = true;
         } else if (StartsWith(arg, "--filter=")) {
             filter = std::string(arg.substr(9));
         } else if (arg == "--list") {
@@ -135,7 +141,7 @@ int Main(int argc, char** argv) {
             }
             return 0;
         } else if (arg == "--help" || arg == "-h") {
-            std::printf("usage: %s [--filter=<substring>] [--json] [--list]\n", argv[0]);
+            std::printf("usage: %s [--filter=<substring>] [--json] [--list] [--update-golden]\n", argv[0]);
             return 0;
         }
     }

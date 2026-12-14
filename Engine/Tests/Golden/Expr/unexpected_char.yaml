@@ -1,0 +1,8 @@
+# expect: expr.unexpected_char
+schema: alice/behavior/1
+name: Golden
+variables: { hp: 3 }
+rules:
+  - when: hp $ 1
+    do:
+      - var.set: { name: hp, value: 1 }

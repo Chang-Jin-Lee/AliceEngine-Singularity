@@ -1,0 +1,14 @@
+{
+  "input": "Schema/type_mismatch_action_string.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.type_mismatch",
+      "severity": "error",
+      "line": 7,
+      "column": 9,
+      "path": "rules[0].do[0]",
+      "message": "map 를 기대했는데 string 가 왔다",
+      "hint": ""
+    }
+  ]
+}
