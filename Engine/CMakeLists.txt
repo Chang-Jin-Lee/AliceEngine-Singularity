@@ -98,6 +98,13 @@ alice_module(Alice.Play
         Play/Game.cpp
 )
 
+# ── Asset ── glTF/VRM 읽기. 플랫폼 무관(이미지 디코드는 렌더러 몫) ──────────────
+alice_module(Alice.Asset
+    FOLDER "Engine"
+    DEPS Alice.Doc
+    SOURCES Asset/Gltf.h Asset/Gltf.cpp
+)
+
 # ── Audio / Render (플레이어용) ─────────────────────────────────────────────
 # Windows 가 주는 API 만 쓴다: WinMM(소리), D3D11·DXGI·D3DCompiler(그림), GDI(글자), WIC(PNG).
 if(WIN32)
@@ -108,7 +115,7 @@ if(WIN32)
     )
     alice_module(Alice.Render
         FOLDER "Engine"
-        DEPS Alice.Play d3d11 dxgi d3dcompiler gdi32 windowscodecs ole32
+        DEPS Alice.Play Alice.Asset d3d11 dxgi d3dcompiler gdi32 windowscodecs ole32
         SOURCES Render/Renderer.h Render/Renderer.cpp
     )
 endif()

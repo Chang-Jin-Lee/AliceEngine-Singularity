@@ -1,0 +1,490 @@
+// SPDX-License-Identifier: MIT
+#include "Asset/Gltf.h"
+
+#include "Doc/JsonParser.h"
+#include "Foundation/FileSystem.h"
+#include "Foundation/StringUtil.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <functional>
+#include <map>
+
+namespace alice::asset {
+namespace {
+
+using doc::Value;
+using math::Mat4;
+using math::Vec3;
+
+constexpr u32 kMagic = 0x46546C67;      // "glTF"
+constexpr u32 kChunkJson = 0x4E4F534A;  // "JSON"
+constexpr u32 kChunkBin = 0x004E4942;   // "BIN\0"
+
+u32 ReadU32(const u8* p) {
+    return static_cast<u32>(p[0]) | (static_cast<u32>(p[1]) << 8) | (static_cast<u32>(p[2]) << 16) |
+           (static_cast<u32>(p[3]) << 24);
+}
+
+Diagnostic Err(std::string_view name, const char* code, std::string message, std::string hint) {
+    Diagnostic d = MakeError(code, std::move(message), std::move(hint));
+    d.file = std::string(name);
+    return d;
+}
+
+usize ComponentSize(i64 type) {
+    switch (type) {
+        case 5120: case 5121: return 1;
+        case 5122: case 5123: return 2;
+        case 5125: case 5126: return 4;
+        default: return 0;
+    }
+}
+
+usize TypeCount(const std::string& t) {
+    if (t == "SCALAR") return 1;
+    if (t == "VEC2") return 2;
+    if (t == "VEC3") return 3;
+    if (t == "VEC4") return 4;
+    if (t == "MAT4") return 16;
+    return 0;
+}
+
+/// 접근자 하나를 읽는 도구. 모든 경계를 검사한다 — 잘리거나 조작된 파일에서 범위를 넘어 읽지 않는다.
+class Reader {
+public:
+    Reader(const Value& json, std::span<const u8> bin, std::string_view name) : m_j(json), m_bin(bin), m_name(name) {}
+
+    /// 실수 성분으로 읽는다(정규화된 정수는 0..1 / -1..1 로). 성분 수가 want 와 달라야 하면 오류.
+    Status Floats(i64 index, usize want, std::vector<float>& out) const {
+        Info a;
+        if (Status s = Describe(index, a); !s) return s;
+        if (a.comps != want) return Bad(index, Fmt("성분이 {}개여야 하는데 {}개다", want, a.comps));
+        out.resize(a.count * a.comps);
+        for (usize i = 0; i < a.count; ++i) {
+            const u8* e = a.base + i * a.stride;
+            for (usize c = 0; c < a.comps; ++c) out[i * a.comps + c] = Component(e + c * a.csize, a.ctype, a.normalized);
+        }
+        return Status::Ok();
+    }
+
+    /// 부호 없는 정수로 읽는다(인덱스·조인트).
+    Status UInts(i64 index, usize want, std::vector<u32>& out) const {
+        Info a;
+        if (Status s = Describe(index, a); !s) return s;
+        if (a.comps != want) return Bad(index, Fmt("성분이 {}개여야 하는데 {}개다", want, a.comps));
+        if (a.ctype != 5121 && a.ctype != 5123 && a.ctype != 5125) return Bad(index, "부호 없는 정수(u8/u16/u32)가 아니다");
+        out.resize(a.count * a.comps);
+        for (usize i = 0; i < a.count; ++i) {
+            const u8* e = a.base + i * a.stride;
+            for (usize c = 0; c < a.comps; ++c) {
+                const u8* p = e + c * a.csize;
+                out[i * a.comps + c] = a.ctype == 5121 ? p[0]
+                                       : a.ctype == 5123 ? static_cast<u32>(p[0] | (p[1] << 8))
+                                                         : ReadU32(p);
+            }
+        }
+        return Status::Ok();
+    }
+
+    std::span<const u8> ViewBytes(i64 viewIndex) const {
+        const Value& views = m_j["bufferViews"];
+        if (viewIndex < 0 || static_cast<usize>(viewIndex) >= views.Size()) return {};
+        const Value& v = views.At(static_cast<usize>(viewIndex));
+        const usize off = static_cast<usize>(v["byteOffset"].AsInt(0));
+        const usize len = static_cast<usize>(v["byteLength"].AsInt(0));
+        if (v["buffer"].AsInt(0) != 0 || off > m_bin.size() || len > m_bin.size() - off) return {};
+        return m_bin.subspan(off, len);
+    }
+
+private:
+    struct Info {
+        const u8* base = nullptr;
+        usize count = 0, comps = 0, csize = 0, stride = 0;
+        i64 ctype = 0;
+        bool normalized = false;
+    };
+
+    Status Bad(i64 index, std::string why) const {
+        return Err(m_name, "asset.gltf.accessor", Fmt("접근자 {} 를 읽을 수 없다: {}", index, why),
+                   "파일이 잘렸거나 이 로더가 모르는 형식이다. Blender 등에서 glTF 바이너리(.glb)로 다시 내보내라");
+    }
+
+    Status Describe(i64 index, Info& a) const {
+        const Value& accs = m_j["accessors"];
+        if (index < 0 || static_cast<usize>(index) >= accs.Size()) return Bad(index, "범위 밖 인덱스");
+        const Value& acc = accs.At(static_cast<usize>(index));
+        if (acc.Has("sparse")) return Bad(index, "희소(sparse) 접근자는 아직 지원하지 않는다");
+        a.count = static_cast<usize>(acc["count"].AsInt(0));
+        a.ctype = acc["componentType"].AsInt(0);
+        a.csize = ComponentSize(a.ctype);
+        a.comps = TypeCount(acc["type"].AsString());
+        a.normalized = acc["normalized"].AsBool(false);
+        if (!a.csize || !a.comps) return Bad(index, "알 수 없는 componentType/type");
+        if (!acc.Has("bufferView")) return Bad(index, "bufferView 가 없다(0 으로 채운 접근자는 지원하지 않는다)");
+        const i64 viewIndex = acc["bufferView"].AsInt(-1);
+        std::span<const u8> view = ViewBytes(viewIndex);
+        if (view.empty() && a.count > 0) return Bad(index, "bufferView 가 BIN 청크 밖을 가리킨다");
+        const usize elem = a.csize * a.comps;
+        const usize stride = static_cast<usize>(m_j["bufferViews"].At(static_cast<usize>(viewIndex))["byteStride"].AsInt(0));
+        a.stride = stride ? stride : elem;
+        const usize off = static_cast<usize>(acc["byteOffset"].AsInt(0));
+        if (a.count > 0) {
+            if (off > view.size() || a.stride < elem) return Bad(index, "오프셋·간격이 잘못됐다");
+            const usize need = (a.count - 1) * a.stride + elem;
+            if (need > view.size() - off) return Bad(index, "데이터가 bufferView 끝을 넘는다");
+        }
+        a.base = view.data() + off;
+        return Status::Ok();
+    }
+
+    static float Component(const u8* p, i64 type, bool normalized) {
+        switch (type) {
+            case 5126: { float f; std::memcpy(&f, p, 4); return f; }
+            case 5121: return normalized ? p[0] / 255.0f : static_cast<float>(p[0]);
+            case 5120: { const auto v = static_cast<i8>(p[0]); return normalized ? std::max(v / 127.0f, -1.0f) : v; }
+            case 5123: { const u16 v = static_cast<u16>(p[0] | (p[1] << 8)); return normalized ? v / 65535.0f : v; }
+            case 5122: { const auto v = static_cast<i16>(static_cast<u16>(p[0] | (p[1] << 8))); return normalized ? std::max(v / 32767.0f, -1.0f) : v; }
+            case 5125: return static_cast<float>(ReadU32(p));
+            default: return 0;
+        }
+    }
+
+    const Value& m_j;
+    std::span<const u8> m_bin;
+    std::string_view m_name;
+};
+
+Mat4 NodeLocal(const Value& n) {
+    if (const Value* mtx = n.Find("matrix"); mtx && mtx->Size() == 16) {
+        // glTF 는 열우선 배열의 열벡터 행렬이다. 그 배열을 행우선으로 읽으면 곧 이 엔진의 행벡터 행렬이다.
+        Mat4 m;
+        for (usize i = 0; i < 16; ++i) (&m.m[0][0])[i] = static_cast<float>(mtx->At(i).AsFloat());
+        return m;
+    }
+    auto vec = [&](const char* key, std::initializer_list<float> def) {
+        std::vector<float> v(def);
+        if (const Value* a = n.Find(key)) {
+            for (usize i = 0; i < v.size() && i < a->Size(); ++i) v[i] = static_cast<float>(a->At(i).AsFloat());
+        }
+        return v;
+    };
+    const auto t = vec("translation", {0, 0, 0});
+    const auto r = vec("rotation", {0, 0, 0, 1});
+    const auto s = vec("scale", {1, 1, 1});
+    // 열벡터 T·R·S 는 행벡터로 S·R·T.
+    return Mat4::Scale({s[0], s[1], s[2]}) * Mat4::RotationQuat(r[0], r[1], r[2], r[3]) * Mat4::Translation({t[0], t[1], t[2]});
+}
+
+Vec3 Origin(const Mat4& m) { return {m.m[3][0], m.m[3][1], m.m[3][2]}; }
+
+/// VRM 휴머노이드 뼈 이름 → 노드 인덱스.
+std::map<std::string, i64> HumanBones(const Value& j, int vrm) {
+    std::map<std::string, i64> out;
+    if (vrm == 1) {
+        const Value& bones = j["extensions"]["VRM"]["humanoid"]["humanBones"];
+        for (usize i = 0; i < bones.Size(); ++i) out[bones.At(i)["bone"].AsString()] = bones.At(i)["node"].AsInt(-1);
+    } else if (vrm == 2) {
+        const Value& bones = j["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"];
+        if (bones.IsMap()) {
+            for (const doc::MapEntry& e : bones.Entries()) out[e.key] = e.value["node"].AsInt(-1);
+        }
+    }
+    return out;
+}
+
+std::vector<u8> DecodeBase64(std::string_view s) {
+    auto val = [](char c) -> int {
+        if (c >= 'A' && c <= 'Z') return c - 'A';
+        if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+        if (c >= '0' && c <= '9') return c - '0' + 52;
+        if (c == '+') return 62;
+        if (c == '/') return 63;
+        return -1;
+    };
+    std::vector<u8> out;
+    u32 acc = 0;
+    int bits = 0;
+    for (char c : s) {
+        const int v = val(c);
+        if (v < 0) continue;
+        acc = (acc << 6) | static_cast<u32>(v);
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            out.push_back(static_cast<u8>((acc >> bits) & 0xFF));
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+Result<Model> ParseGlb(std::span<const u8> bytes, std::string_view name, const LoadOptions& options) {
+    if (bytes.size() < 20 || ReadU32(bytes.data()) != kMagic) {
+        return Err(name, "asset.gltf.not_glb", "glTF 바이너리(GLB/VRM)가 아니다",
+                   "확장자가 .glb/.vrm 이어도 내용이 'glTF' 로 시작해야 한다. .gltf(텍스트)면 .glb 로 내보내라");
+    }
+    const u32 version = ReadU32(bytes.data() + 4);
+    const u32 total = ReadU32(bytes.data() + 8);
+    if (version != 2) {
+        return Err(name, "asset.gltf.version", Fmt("glTF 버전 {} 는 지원하지 않는다", version), "glTF 2.0 으로 다시 내보내라");
+    }
+    if (total > bytes.size()) {
+        return Err(name, "asset.gltf.truncated", Fmt("파일이 잘렸다: 머리글은 {}바이트, 실제 {}바이트", total, bytes.size()),
+                   "복사·다운로드가 끝까지 됐는지 확인하라 (Perforce/Git LFS 포인터 파일일 수도 있다)");
+    }
+    std::string_view jsonText;
+    std::span<const u8> bin;
+    for (usize p = 12; p + 8 <= total;) {
+        const u32 len = ReadU32(bytes.data() + p);
+        const u32 type = ReadU32(bytes.data() + p + 4);
+        if (len > total - p - 8) {
+            return Err(name, "asset.gltf.truncated", "청크가 파일 끝을 넘는다", "파일이 손상됐다. 원본에서 다시 내보내라");
+        }
+        const u8* body = bytes.data() + p + 8;
+        if (type == kChunkJson && jsonText.empty()) jsonText = {reinterpret_cast<const char*>(body), len};
+        else if (type == kChunkBin && bin.empty()) bin = {body, len};
+        p += 8 + len;
+    }
+    if (jsonText.empty()) return Err(name, "asset.gltf.json", "JSON 청크가 없다", "올바른 GLB 가 아니다");
+
+    Value j;
+    DiagnosticBag jd;
+    doc::JsonParseOptions jo;
+    jo.allowComments = false;
+    jo.allowTrailingComma = false;
+    jo.duplicateKeyIsError = false;
+    jo.maxDepth = 256;
+    if (!doc::ParseJson(jsonText, j, jd, jo)) {
+        std::string why = jd.Items().empty() ? std::string("?") : jd.Items().front().message;
+        return Err(name, "asset.gltf.json", "glTF JSON 을 읽지 못했다: " + why, "내보내기 도구가 만든 파일이 손상됐다");
+    }
+
+    Model model;
+    const Value& ext = j["extensions"];
+    if (ext.Has("VRMC_vrm")) {
+        model.vrm = 2;
+        model.title = ext["VRMC_vrm"]["meta"]["name"].AsString();
+    } else if (ext.Has("VRM")) {
+        model.vrm = 1;
+        model.title = ext["VRM"]["meta"]["title"].AsString();
+    }
+    Reader rd(j, bin, name);
+
+    // ── 이미지·재질 ──────────────────────────────────────────────
+    const Value& images = j["images"];
+    for (usize i = 0; i < images.Size(); ++i) {
+        const Value& im = images.At(i);
+        ModelImage out;
+        out.mime = im["mimeType"].AsString();
+        if (im.Has("bufferView")) {
+            std::span<const u8> b = rd.ViewBytes(im["bufferView"].AsInt(-1));
+            out.bytes.assign(b.begin(), b.end());
+        } else if (const std::string& uri = im["uri"].AsString(); uri.rfind("data:", 0) == 0) {
+            const usize comma = uri.find(',');
+            if (comma != std::string::npos) out.bytes = DecodeBase64(std::string_view(uri).substr(comma + 1));
+        }
+        model.images.push_back(std::move(out));   // 바깥 파일 uri 는 빈 이미지(텍스처 없이 기본색)
+    }
+    const Value& textures = j["textures"];
+    const Value& materials = j["materials"];
+    for (usize i = 0; i < materials.Size(); ++i) {
+        const Value& m = materials.At(i);
+        ModelMaterial mat;
+        mat.name = m["name"].AsString();
+        const Value& pbr = m["pbrMetallicRoughness"];
+        if (const Value* f = pbr.Find("baseColorFactor"); f && f->Size() == 4) {
+            mat.baseColor = {static_cast<float>(f->At(0).AsFloat()), static_cast<float>(f->At(1).AsFloat()),
+                             static_cast<float>(f->At(2).AsFloat()), static_cast<float>(f->At(3).AsFloat())};
+        }
+        if (const Value* t = pbr.Find("baseColorTexture")) {
+            const i64 ti = (*t)["index"].AsInt(-1);
+            if (ti >= 0 && static_cast<usize>(ti) < textures.Size()) {
+                const i64 src = textures.At(static_cast<usize>(ti))["source"].AsInt(-1);
+                if (src >= 0 && static_cast<usize>(src) < model.images.size()) mat.image = static_cast<i32>(src);
+            }
+        }
+        const std::string& am = m["alphaMode"].AsString();
+        mat.alpha = am == "MASK" ? AlphaMode::Mask : am == "BLEND" ? AlphaMode::Blend : AlphaMode::Opaque;
+        mat.alphaCutoff = static_cast<float>(m["alphaCutoff"].AsFloat(0.5));
+        model.materials.push_back(std::move(mat));
+    }
+
+    // ── 노드 계층 ───────────────────────────────────────────────
+    const Value& nodes = j["nodes"];
+    const usize nodeCount = nodes.Size();
+    std::vector<Mat4> local(nodeCount), world(nodeCount);
+    std::vector<i64> parent(nodeCount, -1);
+    for (usize i = 0; i < nodeCount; ++i) {
+        local[i] = NodeLocal(nodes.At(i));
+        const Value& ch = nodes.At(i)["children"];
+        for (usize c = 0; c < ch.Size(); ++c) {
+            const i64 k = ch.At(c).AsInt(-1);
+            if (k >= 0 && static_cast<usize>(k) < nodeCount && parent[static_cast<usize>(k)] < 0) parent[static_cast<usize>(k)] = static_cast<i64>(i);
+        }
+    }
+    std::vector<int> visiting(nodeCount, 0);
+    std::function<const Mat4&(usize)> worldOf = [&](usize i) -> const Mat4& {
+        if (visiting[i] == 2) return world[i];
+        if (visiting[i] == 1) return world[i];   // 순환(잘못된 파일): 더 올라가지 않는다
+        visiting[i] = 1;
+        world[i] = parent[i] >= 0 ? local[i] * worldOf(static_cast<usize>(parent[i])) : local[i];
+        visiting[i] = 2;
+        return world[i];
+    };
+    auto recompute = [&] {
+        std::fill(visiting.begin(), visiting.end(), 0);
+        for (usize i = 0; i < nodeCount; ++i) worldOf(i);
+    };
+    recompute();
+
+    // VRM: T 포즈 팔을 내린다(위팔을 아래팔 방향 → 아래쪽으로 armDown 도). 월드에서 돌린 뒤 지역 행렬로 되돌린다.
+    if (model.vrm && options.armDownDegrees > 0) {
+        const auto bones = HumanBones(j, model.vrm);
+        for (const char* side : {"left", "right"}) {
+            const auto up = bones.find(std::string(side) + "UpperArm");
+            const auto low = bones.find(std::string(side) + "LowerArm");
+            if (up == bones.end() || low == bones.end()) continue;
+            const i64 u = up->second, l = low->second;
+            if (u < 0 || l < 0 || static_cast<usize>(u) >= nodeCount || static_cast<usize>(l) >= nodeCount) continue;
+            const Vec3 o = Origin(world[static_cast<usize>(u)]);
+            const Vec3 dir = math::Normalize(Origin(world[static_cast<usize>(l)]) - o);
+            const Vec3 down{0, -1, 0};
+            const Vec3 axis = math::Normalize(math::Cross(dir, down));
+            if (math::Length(axis) < 0.5f) continue;   // 이미 아래를 향한다
+            const float between = std::acos(std::clamp(math::Dot(dir, down), -1.0f, 1.0f));
+            const float angle = std::min(between, math::Radians(options.armDownDegrees));
+            const Mat4 rotated = world[static_cast<usize>(u)] * Mat4::Translation(o * -1.0f) *
+                                 Mat4::RotationAxis(axis, angle) * Mat4::Translation(o);
+            const i64 p = parent[static_cast<usize>(u)];
+            local[static_cast<usize>(u)] = p >= 0 ? rotated * world[static_cast<usize>(p)].Inverse() : rotated;
+            recompute();
+        }
+    }
+
+    // ── 메시 ────────────────────────────────────────────────────
+    const Value& meshes = j["meshes"];
+    const Value& skins = j["skins"];
+    // glTF(오른손, 앞 +Z, 모델 오른쪽 -X) → 엔진(왼손, 앞 +Z, 오른쪽 +X): X 를 뒤집는다.
+    // VRM 0.x 는 앞이 -Z 로 저장된다(유니티 관례): Z 를 뒤집으면 앞이 +Z, 오른쪽 +X 가 된다.
+    const bool flipZ = model.vrm == 1;
+    auto toEngine = [&](Vec3 v) { return flipZ ? Vec3{v.x, v.y, -v.z} : Vec3{-v.x, v.y, v.z}; };
+
+    for (usize ni = 0; ni < nodeCount; ++ni) {
+        const Value& node = nodes.At(ni);
+        if (!node.Has("mesh")) continue;
+        const i64 mi = node["mesh"].AsInt(-1);
+        if (mi < 0 || static_cast<usize>(mi) >= meshes.Size()) continue;
+
+        // 스킨이면 조인트 행렬(역바인드 × 지금 포즈의 조인트 월드)로 정점을 옮긴다. 메시 노드 자신의 변환은 쓰지 않는다(명세).
+        std::vector<Mat4> jointMats;
+        if (node.Has("skin")) {
+            const Value& skin = skins.At(static_cast<usize>(node["skin"].AsInt(0)));
+            const Value& joints = skin["joints"];
+            std::vector<float> ibm;
+            if (skin.Has("inverseBindMatrices")) {
+                if (Status s = rd.Floats(skin["inverseBindMatrices"].AsInt(-1), 16, ibm); !s) return s.Error();
+            }
+            jointMats.resize(joints.Size());
+            for (usize k = 0; k < joints.Size(); ++k) {
+                Mat4 inv;
+                if (ibm.size() >= (k + 1) * 16) std::memcpy(&inv.m[0][0], &ibm[k * 16], sizeof(float) * 16);
+                const i64 jn = joints.At(k).AsInt(-1);
+                jointMats[k] = (jn >= 0 && static_cast<usize>(jn) < nodeCount) ? inv * world[static_cast<usize>(jn)] : inv;
+            }
+        }
+
+        const Value& prims = meshes.At(static_cast<usize>(mi))["primitives"];
+        for (usize pi = 0; pi < prims.Size(); ++pi) {
+            const Value& prim = prims.At(pi);
+            if (prim["mode"].AsInt(4) != 4) continue;   // 삼각형만
+            const Value& attr = prim["attributes"];
+            if (!attr.Has("POSITION")) continue;
+            std::vector<float> pos, nrm, uv, wts;
+            std::vector<u32> jnt, idx;
+            if (Status s = rd.Floats(attr["POSITION"].AsInt(-1), 3, pos); !s) return s.Error();
+            const usize n = pos.size() / 3;
+            if (attr.Has("NORMAL")) { if (Status s = rd.Floats(attr["NORMAL"].AsInt(-1), 3, nrm); !s) return s.Error(); }
+            if (attr.Has("TEXCOORD_0")) { if (Status s = rd.Floats(attr["TEXCOORD_0"].AsInt(-1), 2, uv); !s) return s.Error(); }
+            const bool skinned = !jointMats.empty() && attr.Has("JOINTS_0") && attr.Has("WEIGHTS_0");
+            if (skinned) {
+                if (Status s = rd.UInts(attr["JOINTS_0"].AsInt(-1), 4, jnt); !s) return s.Error();
+                if (Status s = rd.Floats(attr["WEIGHTS_0"].AsInt(-1), 4, wts); !s) return s.Error();
+            }
+            if (prim.Has("indices")) {
+                if (Status s = rd.UInts(prim["indices"].AsInt(-1), 1, idx); !s) return s.Error();
+            } else {
+                idx.resize(n);
+                for (usize i = 0; i < n; ++i) idx[i] = static_cast<u32>(i);
+            }
+            ModelPrimitive out;
+            out.material = static_cast<i32>(prim["material"].AsInt(-1));
+            out.vertices.resize(n);
+            for (usize i = 0; i < n; ++i) {
+                Vec3 p{pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]};
+                Vec3 q = nrm.size() >= (i + 1) * 3 ? Vec3{nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]} : Vec3{0, 1, 0};
+                if (skinned) {
+                    Vec3 sp{0, 0, 0}, sq{0, 0, 0};
+                    float wsum = 0;
+                    for (usize k = 0; k < 4; ++k) {
+                        const float w = wts[i * 4 + k];
+                        const u32 jk = jnt[i * 4 + k];
+                        if (w <= 0 || jk >= jointMats.size()) continue;
+                        sp = sp + jointMats[jk].TransformPoint(p) * w;
+                        sq = sq + jointMats[jk].TransformDirection(q) * w;
+                        wsum += w;
+                    }
+                    if (wsum > 1e-6f) { p = sp * (1.0f / wsum); q = sq; }
+                } else {
+                    p = world[ni].TransformPoint(p);
+                    q = world[ni].TransformDirection(q);
+                }
+                p = toEngine(p);
+                q = math::Normalize(toEngine(q));
+                ModelVertex& v = out.vertices[i];
+                v.px = p.x; v.py = p.y; v.pz = p.z;
+                v.nx = q.x; v.ny = q.y; v.nz = q.z;
+                if (uv.size() >= (i + 1) * 2) { v.u = uv[i * 2]; v.v = uv[i * 2 + 1]; }
+            }
+            // 인덱스 검사: 정점 범위 밖을 가리키면 그리다가 GPU 가 아무 데나 읽는다.
+            for (u32 k : idx) {
+                if (k >= n) {
+                    return Err(name, "asset.gltf.accessor", Fmt("메시 {} 의 인덱스 {} 가 정점 수 {} 를 넘는다", mi, k, n),
+                               "파일이 손상됐다. 원본에서 다시 내보내라");
+                }
+            }
+            idx.resize(idx.size() / 3 * 3);
+            // 한 축을 뒤집으면(거울) 삼각형 감김도 뒤집힌다 → 엔진의 앞면(시계 방향)에 맞춰 둘째·셋째를 바꾼다.
+            for (usize t = 0; t + 2 < idx.size(); t += 3) std::swap(idx[t + 1], idx[t + 2]);
+            out.indices = std::move(idx);
+            model.triangleCount += static_cast<u32>(out.indices.size() / 3);
+            model.primitives.push_back(std::move(out));
+        }
+    }
+    if (model.primitives.empty()) {
+        return Err(name, "asset.gltf.empty", "그릴 삼각형 메시가 없다",
+                   "씬에 메시가 있는지, 내보낼 때 '선택한 것만' 이 켜져 있지 않았는지 확인하라");
+    }
+    bool first = true;
+    for (const ModelPrimitive& p : model.primitives) {
+        for (const ModelVertex& v : p.vertices) {
+            if (first) { model.boundsMin = model.boundsMax = {v.px, v.py, v.pz}; first = false; continue; }
+            model.boundsMin = {std::min(model.boundsMin.x, v.px), std::min(model.boundsMin.y, v.py), std::min(model.boundsMin.z, v.pz)};
+            model.boundsMax = {std::max(model.boundsMax.x, v.px), std::max(model.boundsMax.y, v.py), std::max(model.boundsMax.z, v.pz)};
+        }
+    }
+    return model;
+}
+
+Result<Model> LoadModel(const std::string& path, const LoadOptions& options) {
+    auto bytes = fs::ReadBinaryFile(path);
+    if (!bytes) {
+        return Err(path, "asset.file.unreadable", Fmt("'{}' 를 읽을 수 없다", path),
+                   "경로와 권한을 확인하라. 개인 애셋이면 Games/LocalAssets.yaml 의 경로가 이 PC 에 맞는지 보라");
+    }
+    return ParseGlb(bytes.Value(), path, options);
+}
+
+} // namespace alice::asset

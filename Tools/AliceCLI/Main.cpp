@@ -24,6 +24,7 @@ const Command kCommands[] = {
     {"fmt",     &alice::cli::RunFormat,  "문서를 정규화한다"},
     {"convert", &alice::cli::RunConvert, "YAML 과 JSON 을 오간다"},
     {"new",     &alice::cli::RunNew,     "스키마에서 문서 뼈대를 만든다"},
+    {"asset",   &alice::cli::RunAsset,   "glTF/VRM 모델을 읽어 요약한다"},
     {"play",    &alice::cli::RunPlay,    "게임을 창 없이 굴려 판정과 상태를 확인한다"},
     {"schema",  &alice::cli::RunSchema,  "문서 타입과 필드를 보여준다"},
     {"verbs",   &alice::cli::RunVerbs,   "콘텐츠가 쓸 수 있는 동작을 보여준다"},
