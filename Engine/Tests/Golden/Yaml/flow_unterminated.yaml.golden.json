@@ -1,0 +1,32 @@
+{
+  "input": "Yaml/flow_unterminated.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.flow_expected_separator",
+      "severity": "error",
+      "line": 4,
+      "column": 33,
+      "path": "",
+      "message": "',' 또는 ']' 가 와야 한다: '}'",
+      "hint": "항목 사이에는 쉼표가 필요하다"
+    },
+    {
+      "code": "doc.parse.flow_unterminated",
+      "severity": "error",
+      "line": 4,
+      "column": 24,
+      "path": "",
+      "message": "'[' 가 같은 줄에서 닫히지 않았다",
+      "hint": "플로우 컬렉션은 한 줄 안에서 끝나야 한다. 길면 블록 시퀀스('- ')로 쓰라"
+    },
+    {
+      "code": "doc.parse.flow_unterminated",
+      "severity": "error",
+      "line": 4,
+      "column": 12,
+      "path": "",
+      "message": "'{' 가 같은 줄에서 닫히지 않았다",
+      "hint": "플로우 맵은 한 줄 안에서 끝나야 한다"
+    }
+  ]
+}

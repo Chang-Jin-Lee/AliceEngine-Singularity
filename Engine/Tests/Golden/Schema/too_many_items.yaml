@@ -1,0 +1,4 @@
+# expect: schema.too_many_items
+schema: alice/actor/1
+name: Crate
+transform: { scale: [1, 1, 1, 1] }

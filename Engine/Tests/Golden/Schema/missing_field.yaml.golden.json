@@ -1,0 +1,14 @@
+{
+  "input": "Schema/missing_field.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.missing_field",
+      "severity": "error",
+      "line": 2,
+      "column": 1,
+      "path": "rules",
+      "message": "필수 필드 'rules' 가 없다",
+      "hint": "'rules: <sequence>' 를 추가하라 — 규칙 목록"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 # SID-09 · HUSH HONK! 이식 — 리듬 판정에 필요한 Play 기능
 
 ```
-상태: 리뷰
+상태: 완료
 크기: M
 선행: SID-08
 담당: Claude (Sidney, games/hushhonk-port)

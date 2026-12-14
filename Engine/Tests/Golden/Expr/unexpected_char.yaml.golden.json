@@ -1,0 +1,14 @@
+{
+  "input": "Expr/unexpected_char.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.unexpected_char",
+      "severity": "error",
+      "line": 6,
+      "column": 14,
+      "path": "rules[0].when",
+      "message": "식에 쓸 수 없는 문자다: '$'",
+      "hint": ""
+    }
+  ]
+}

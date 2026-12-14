@@ -1875,6 +1875,14 @@
           "description": "콘텐츠 문서들의 루트 디렉터리",
           "default": "Content"
         },
+        "pendingAssets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-alice-format": "asset-path"
+          },
+          "description": "문서가 가리키지만 아직 저장소에 없는 애셋(콘텐츠 루트 기준, 문서에 적은 그대로). alice check --assets 가 이것들은 오류 대신 참고로 알린다. 파일을 추가하면 여기서 지운다"
+        },
         "renderer": {
           "type": "object",
           "properties": {
@@ -1943,9 +1951,10 @@
           "type": "object",
           "properties": {},
           "additionalProperties": {
-            "type": "number"
+            "type": "number",
+            "minimum": 0.001
           },
-          "description": "프로파일러 존별 프레임 예산(밀리초). 넘으면 구조화 로그가 나간다. 예) { Frame: 16.6, Render: 8.0, Physics: 2.0 }"
+          "description": "프로파일러 존별 프레임 예산(밀리초, 0.001 이상). 넘으면 구조화 로그가 나간다. 예) { Frame: 16.6, Render: 8.0, Physics: 2.0 }"
         },
         "logging": {
           "type": "object",

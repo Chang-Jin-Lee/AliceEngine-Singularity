@@ -2,6 +2,7 @@
 // Play/Game.cpp — 게임 폴더를 읽고 고정 스텝으로 굴린다. 설계는 Game.h 머리말.
 #include "Play/Game.h"
 
+#include "Asset/AssetRef.h"
 #include "Asset/Gltf.h"
 
 #include "Doc/Document.h"
@@ -404,9 +405,8 @@ public:
         doc::Document project;
         if (!LoadChecked(fs::Join(m_g.dir, "project.yaml"), "alice/project/1", project)) return false;
         m_g.name = project.root["name"].AsString();
-        m_contentRoot = fs::Join(m_g.dir, project.root.Has("contentRoot")
-                                              ? project.root["contentRoot"].AsString()
-                                              : std::string("."));
+        // 기준점 규칙은 asset::ContentRootOf 하나다(alice check --assets 와 같은 답을 내야 한다).
+        m_contentRoot = asset::ContentRootOf(m_g.dir, project.root);
         m_g.contentRoot = m_contentRoot;
         if (const Value* sim = project.root.Find("simulation")) {
             if (const Value* rate = sim->Find("tickRate")) m_g.dt = 1.0 / std::max(1.0, rate->AsFloat());
@@ -759,12 +759,14 @@ private:
 
     /// 애셋 이름 → 파일. 개인 애셋(그 PC 의 LocalAssets.yaml) → 게임 폴더의 공개 애셋 → 없음(경고).
     /// 개인 애셋은 저장소에 없으므로, 같은 게임이 그 PC 에서는 개인 캐릭터로, 다른 곳에서는 공개 캐릭터로 돈다.
+    /// 해석 순서는 asset::ResolveAssetRef 에 있다 — alice check --assets 도 같은 함수를 부른다.
     std::string ResolveAsset(const std::string& name, const Mark& mark, const std::string& file, bool hasFallback) {
         // 찾은 파일은 머리글까지 본다. 있기만 하고 못 읽는 파일(LFS 포인터·잘린 파일)이면
         // fallback 을 숨겼다가 렌더러에서 실패해 빈자리만 남는다(리뷰에서 발견).
-        auto usable = [&](const std::string& path, bool local) -> bool {
+        auto usable = [&](const std::string& path, asset::AssetSource source) -> bool {
             if (!fs::Exists(path)) return false;
             if (Status s = asset::ProbeGlb(path); !s) {
+                const bool local = source == asset::AssetSource::Local;
                 // 개인 경로는 진단 메시지에 싣지 않는다(로그·CI 출력으로 새지 않게) — 논리 이름만.
                 Diagnostic& d = m_diags.Warning("play.asset.invalid",
                                                 Fmt("모델 '{}' 파일을 쓸 수 없다: {}", name, s.Error().message));
@@ -775,18 +777,12 @@ private:
             }
             return true;
         };
-        const std::string direct = fs::Join(m_contentRoot, name);
-        if (name.find('.') != std::string::npos && usable(direct, false)) return direct;
         LoadLocalAssets();
-        if (auto it = m_localAssets.find(name); it != m_localAssets.end()) {
-            if (usable(it->second, true)) {
-                ++m_g.localAssetCount;
-                return it->second;
-            }
-        }
-        for (const char* ext : {".vrm", ".glb"}) {
-            const std::string pub = fs::Join(m_contentRoot, "Assets/" + name + ext);
-            if (usable(pub, false)) return pub;
+        const asset::ResolvedAsset found =
+            asset::ResolveAssetRef(name, asset::AssetRoots{m_contentRoot, &m_localAssets}, usable);
+        if (found) {
+            if (found.source == asset::AssetSource::Local) ++m_g.localAssetCount;
+            return found.path;
         }
         // fallback 이 있으면 "이 PC 에 개인 모델이 없다" 는 예상된 경우다 → 참고(note). 없으면 아무것도 안 그려지니 경고.
         Diagnostic& d = hasFallback
@@ -803,29 +799,12 @@ private:
     void LoadLocalAssets() {
         if (m_localLoaded) return;
         m_localLoaded = true;
-        // Games/LocalAssets.yaml 하나만 읽는다(게임 폴더 바로 위). 게임 폴더마다 두게 하면
-        // .gitignore·asset_guard 가 지켜야 할 자리가 늘어난다.
-        for (const std::string& dir : {fs::ParentPath(m_g.dir)}) {
-            const std::string path = fs::Join(dir, "LocalAssets.yaml");
-            if (!fs::Exists(path)) continue;
-            doc::Document d;
-            if (!LoadChecked(path, "alice/local-assets/1", d)) return;
-            std::map<std::string, std::string> roots;
-            if (const Value* r = d.root.Find("roots")) {
-                for (const doc::MapEntry& e : r->Entries()) roots[e.key] = e.value.AsString();
-            }
-            if (const Value* a = d.root.Find("assets")) {
-                for (const doc::MapEntry& e : a->Entries()) {
-                    std::string p = e.value.AsString();
-                    for (const auto& [k, v] : roots) {
-                        const std::string token = "{" + k + "}";
-                        for (usize at = p.find(token); at != std::string::npos; at = p.find(token)) p.replace(at, token.size(), v);
-                    }
-                    m_localAssets[e.key] = p;
-                }
-            }
-            return;
-        }
+        // 자리(게임 폴더의 부모 하나)와 {root} 치환은 asset 모듈이 정한다. 여기서는 스키마 검증만 더한다.
+        const std::string path = asset::LocalAssetsPathFor(m_g.dir);
+        if (!fs::Exists(path)) return;
+        doc::Document d;
+        if (!LoadChecked(path, "alice/local-assets/1", d)) return;
+        m_localAssets = asset::ExpandLocalAssets(d.root);
     }
 
     void ApplyFallbacks() {

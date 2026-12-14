@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/unexpected_indent_seq.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.unexpected_indent",
+      "severity": "error",
+      "line": 6,
+      "column": 7,
+      "path": "",
+      "message": "들여쓰기가 시퀀스 항목보다 깊다",
+      "hint": "이 줄을 2칸 들여쓰기에 맞추거나, 위 항목의 값으로 만들려면 '- ' 뒤에 두라"
+    }
+  ]
+}

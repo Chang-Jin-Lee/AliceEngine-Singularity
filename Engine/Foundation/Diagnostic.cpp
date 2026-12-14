@@ -3,6 +3,7 @@
 #include "StringUtil.h"
 
 #include <algorithm>
+#include <array>
 
 namespace alice {
 
@@ -184,9 +185,31 @@ std::string ClosestMatch(std::string_view name, const std::vector<std::string>& 
     // 임계값은 길이에 비례해 느슨해진다. 짧은 이름에 엉뚱한 제안을 하지 않기 위해서다.
     const usize limit = std::max<usize>(1, name.size() / 3 + 1);
 
+    // 편집 거리는 후보 하나에 O(|name|·|후보|) 다. alice check --assets 는 콘텐츠 루트의 파일 전부(수만 개)를
+    // 후보로 넘기므로, 거리를 재기 전에 "지금 최선을 이길 수 없는 후보" 를 O(|후보|) 로 걸러낸다.
+    // 두 하한 모두 실제 거리 이하이므로 고르는 답은 거르지 않을 때와 같다(Foundation_Tests 가 전수 비교).
+    //   길이 차     |len(a) - len(b)| ≤ 거리
+    //   글자 수 차  name 에만 남는 글자 수 N, 후보에만 남는 글자 수 P 일 때 max(N, P) ≤ 거리.
+    //              삽입·삭제·치환 한 번은 N 과 P 를 각각 많아야 1 줄인다. (N + P 는 하한이 아니다 — 치환 한 번이 둘 다 줄인다)
+    auto fold = [](char c) { return static_cast<unsigned char>((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c); };
+    std::array<i32, 256> surplus{};   // name 의 글자 수 − 후보의 글자 수. 후보마다 더했다가 되돌린다
+    for (char ch : name) ++surplus[fold(ch)];
+
     const std::string* best = nullptr;
     usize bestDistance = limit + 1;
     for (const std::string& c : candidates) {
+        const usize lengthGap = c.size() > name.size() ? c.size() - name.size() : name.size() - c.size();
+        if (lengthGap >= bestDistance) continue;
+        usize onlyInName = name.size();
+        usize onlyInCandidate = 0;
+        for (char ch : c) {
+            i32& slot = surplus[fold(ch)];
+            if (slot > 0) --onlyInName; else ++onlyInCandidate;
+            --slot;
+        }
+        for (char ch : c) ++surplus[fold(ch)];
+        if (std::max(onlyInName, onlyInCandidate) >= bestDistance) continue;
+
         const usize d = EditDistance(name, c);
         if (d < bestDistance) { bestDistance = d; best = &c; }
     }

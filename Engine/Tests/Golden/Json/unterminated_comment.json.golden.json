@@ -1,0 +1,23 @@
+{
+  "input": "Json/unterminated_comment.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.unterminated_comment",
+      "severity": "error",
+      "line": 2,
+      "column": 32,
+      "path": "",
+      "message": "블록 주석이 닫히지 않았다",
+      "hint": ""
+    },
+    {
+      "code": "doc.json.unterminated_object",
+      "severity": "error",
+      "line": 2,
+      "column": 1,
+      "path": "",
+      "message": "'{' 가 닫히지 않았다",
+      "hint": ""
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/expected_key_no_space.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.expected_key",
+      "severity": "error",
+      "line": 3,
+      "column": 1,
+      "path": "",
+      "message": "'키: 값' 형태가 아니다: name:Steel",
+      "hint": "콜론 뒤에는 공백이 있어야 한다. 값에 콜론이 들어가면 따옴표로 감싸라"
+    }
+  ]
+}

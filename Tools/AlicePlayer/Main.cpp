@@ -11,8 +11,11 @@
 #include "Foundation/FileSystem.h"
 #include "Foundation/Log.h"
 #include "Foundation/StringUtil.h"
+#include "Doc/Document.h"
+#include "Play/Driver.h"
 #include "Play/Game.h"
 #include "Render/Renderer.h"
+#include "Runtime/Engine/FrameLoop.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -24,11 +27,13 @@
 #include <shellapi.h>
 #include <xinput.h>
 
-#include <chrono>
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace alice;
@@ -250,13 +255,39 @@ int main() {
     render::Renderer& r = *renderer.Value();
     g_win.resized = false;
 
-    play::Frame frame;
-
     audio::SynthAudio audio;
     audio.SetMuted(opt.mute);
-    const f64 dt = game->FixedDelta();
-    f64 accumulator = 0;
-    auto last = std::chrono::steady_clock::now();
+
+    // 누산·클램프·프로파일러 프레임은 엔진 루프(Runtime/Engine/FrameLoop)가, 한 프레임의 순서는
+    // Play/Driver 가 맡는다. 여기 남은 것은 OS 에 닿는 부분뿐이다.
+    // 상한 8 스텝(60Hz 에서 133ms)은 이 플레이어가 원래 쓰던 값 — 창을 끌다 멈춘 뒤 몰아치지 않게.
+    runtime::SteadyFrameClock clock;
+    runtime::FrameLoopConfig loopConfig;
+    loopConfig.fixedDeltaSeconds = game->FixedDelta();
+    // 창을 끌다 멈춘 뒤 몰아치지 않게 자르되, 상한은 최소 0.1초 분량이다 — 200Hz 리듬 게임(HushHonk)에서
+    // 8스텝(40ms)으로 자르면 프레임 하나만 늦어도 곡 시계가 느려진다. 60Hz 게임은 예전처럼 8스텝.
+    const f64 tick = game->FixedDelta();
+    loopConfig.maxStepsPerFrame = tick > 0 ? std::max<u32>(8, static_cast<u32>(std::ceil(0.1 / tick))) : 8;
+    Result<runtime::FrameLoop> loop = runtime::FrameLoop::Create(loopConfig, clock);
+    if (!loop) return Fail(loop.Error().message + "\n" + loop.Error().hint);
+    {
+        // Game::Load 가 이미 스키마(예산 하한 포함)로 검증한 문서다. 예산만 다시 읽어 프로파일러에 건다.
+        doc::Document project;
+        DiagnosticBag budgetDiags;
+        const std::string projectPath = fs::Join(game->Directory(), "project.yaml");
+        if (doc::LoadDocument(projectPath, project, budgetDiags)) runtime::ApplyProjectBudgets(project.root, budgetDiags);
+        budgetDiags.SetFileIfEmpty(projectPath);
+        if (budgetDiags.HasErrors()) return Fail("프로젝트 예산(budgets)이 잘못됐습니다:\n\n" + budgetDiags.ToPretty());
+    }
+
+    play::HostHooks hooks;
+    hooks.sampleInput = [&] { return HeldActions(*game); };
+    hooks.visible = [&] { return g_win.width > 0 && g_win.height > 0 && !IsIconic(g_win.hwnd); };
+    hooks.playSound = [&](const play::SoundRequest& s) { audio.Play(fs::Join(game->ContentRoot(), s.sound), s.volume); };
+    hooks.updateAudio = [&] { audio.Update(); };
+    hooks.draw = [&](const play::Frame& f) { r.Draw(f); };
+    hooks.present = [&] { r.Present(); };
+    play::FrameDriver driver(*game, *loop, std::move(hooks));
     MSG msg;
     while (!g_win.quit) {
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -269,29 +300,10 @@ int main() {
             r.Resize(g_win.width, g_win.height);
             g_win.resized = false;
         }
-        const auto now = std::chrono::steady_clock::now();
-        accumulator += std::chrono::duration<f64>(now - last).count();
-        last = now;
-        // 창을 끌다 멈춘 뒤 몰아치지 않게. 상한은 틱 수가 아니라 시간(0.1초 이상)이다 —
-        // 200Hz 리듬 게임에서 8틱(40ms)으로 자르면 프레임 하나만 늦어도 곡 시계가 느려진다.
-        accumulator = std::min(accumulator, std::max(dt * 8, 0.1));
+        // 창 포커스는 입력과 같이 프레임마다 한 번 넘긴다(app.focused). 그 프레임의 모든 스텝이 같은 값을 본다.
         game->SetFocused(g_win.focused);
-        const std::set<std::string> held = HeldActions(*game);
-        while (accumulator >= dt) {
-            game->Tick(held);
-            accumulator -= dt;
-        }
-        for (const play::SoundRequest& s : game->TakeSounds()) {
-            audio.Play(fs::Join(game->ContentRoot(), s.sound), s.volume);
-        }
-        audio.Update();
-        if (g_win.width > 0 && g_win.height > 0 && !IsIconic(g_win.hwnd)) {
-            game->BuildFrame(frame);
-            r.Draw(frame);
-            r.Present();
-        } else {
-            Sleep(16);
-        }
+        driver.RunFrame();
+        if (!driver.LastFrameVisible()) Sleep(16);
     }
     for (const Diagnostic& d : game->RuntimeDiagnostics().Items()) std::fprintf(stderr, "%s\n", d.ToLine().c_str());
     return 0;

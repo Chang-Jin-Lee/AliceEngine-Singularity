@@ -20,13 +20,15 @@ Foundation                로그 · 프로파일러 · 진단 · 파일시스템
    │
    └─ Platform (예정)     창 · 입력 · 플랫폼 파일시스템      → ALI-04
 
-Runtime (ECS 구현)        World · 컴포넌트 저장소 / Scene · 규칙 평가는 후속 SID-*
+Runtime (ECS · Scene)     World · 컴포넌트 저장소 · 씬 로더(SID-03) / 규칙 평가는 후속 SID-*
    ├─ Doc, Schema, Verbs
    └─ Foundation          RHI 의존 없음
 
 Renderer (예정)           Runtime의 RenderView → RHI 명령으로 변환
 
-Asset (예정)              임포터 · 캐시 · AI 어댑터          → ALI-03, CHR-05
+Asset                     glTF/VRM 읽기 · 애셋 참조 해석(ALI-03)
+   └─ Verbs, Doc          참조는 스키마 필드와 동사 인자 양쪽에 있다 → Docs/ASSET_PIPELINE.md
+                          임포터 · 캐시 · AI 어댑터는 예정     → CHR-05
 Bridge (예정)             AI 연동                            → CHR-01
 Tools/AliceCLI            alice 명령
 ```
@@ -126,7 +128,8 @@ AI 가 스스로 고칩니다.
 ## Runtime 공개 계약 — ALI-02
 
 상태: **SID-02에서 World와 ComponentRegistry를 구현**했습니다. `Alice.Runtime` 정적
-라이브러리를 링크해 ECS를 실행할 수 있습니다. 씬 로딩·규칙 실행·렌더 추출은 후속 작업이며,
+라이브러리를 링크해 ECS를 실행할 수 있고, **SID-03의 씬 로더**가 `alice/scene/1` 문서로 World를
+채웁니다(아래 "씬 로더 — SID-03"). 규칙 실행·렌더 추출은 후속 작업이며,
 범용 게임플레이 실행은 아직 없습니다. Windows 에디터는 Tools/AliceEditor에서 별도로 제공하며,
 공개 헤더 컴파일 검사와 ECS 실행 테스트를 함께 제공합니다.
 
@@ -210,8 +213,9 @@ Runtime은 정렬을 맞춘 빈 저장소에 `construct`, 교체용 빈 저장�
 ### 렌더러에 전달하는 것
 
 `ExtractRenderView(view)`는 현재 변환을 읽어 mesh/camera/light 배열을 새로 만듭니다.
-SID-03의 9개 기본 컴포넌트 바인딩과 네이티브 타입을 사용하므로 추출 구현은 그 작업과
-함께 들어갑니다. 등록 이름은 `FindComponent`로 조회하며 임의의 ID를 가정하지 않습니다.
+SID-03이 만든 기본 컴포넌트 바인딩(스키마에 맞춰 9개가 아니라 13개)과 네이티브 타입을
+사용합니다. 추출 구현은 SID-03에 들어가지 않았습니다. 계층이 World 밖(`Scene`)에 있어
+`ExtractRenderView(view)`만으로는 부모 변환을 알 수 없기 때문이며, 그 결정은 SID-11이 맡습니다. 등록 이름은 `FindComponent`로 조회하며 임의의 ID를 가정하지 않습니다.
 필요한 등록 자체가 없거나 타입이 다르면 진단을 반환합니다. 등록은 있으나 엔티티에
 해당 컴포넌트가 없으면 그 배열에 항목을 만들지 않습니다. 대상이 없으면 빈 배열이 성공입니다.
 
@@ -288,7 +292,18 @@ SID-03의 활성 계층 밖 엔티티와 `mesh.visible=false`는 추출에서 �
 | `runtime.command.duplicate_order` | 중복 명령 키 / 규칙당 각 action을 한 번만 수집 |
 | `runtime.verb.unbound` | 실행 바인딩 없음 / 지원하는 바인딩 등록 또는 규칙 수정 |
 
-조건 연산/codec/추출 도메인의 구체적인 오류 코드는 SID-03/04에서 진단 테스트와 함께
+| `runtime.codec.invalid_value` | 검증을 통과했으나 네이티브로 옮길 수 없는 값 / 스키마 타입에 맞게 수정 |
+| `runtime.scene.not_a_scene` | 씬 문서의 최상위가 맵이 아님 (치명) / `schema: alice/scene/1` 맵으로 작성 |
+| `runtime.scene.schema_mismatch` | 다른 스키마 문서를 씬으로 로드 (치명) / 첫 줄을 고치거나 맞는 로더 사용 |
+| `runtime.scene.load_failed` | 씬 파일을 읽지 못함 (치명) / 경로와 YAML 확인 |
+| `runtime.scene.preload_missing` | preload 대상 파일 없음 / 콘텐츠 루트 기준 경로 수정 |
+| `runtime.scene.preload_unknown_schema` | preload 문서의 스키마가 미등록 / 등록된 `schema:` 사용 |
+| `runtime.scene.component_unbound` | 스키마는 아는데 이 레지스트리에 바인딩이 없음 (경고) / 바인딩 등록 |
+| `runtime.scene.hierarchy_too_deep` | 액터 중첩이 `kMaxSceneHierarchyDepth`(256)를 넘음 — 그 하위 트리는 로드하지 않음 / 계층을 얕게 |
+| `runtime.scene.duplicate_actor_name` | 같은 씬에서 액터 이름 중복 (경고) / 이름을 유일하게 |
+| `runtime.scene.entity_unknown` | 이 Scene이 만들지 않은 엔티티로 계층 질의 / `Scene::Actors()`의 ID 사용 |
+
+조건 연산/추출 도메인의 구체적인 오류 코드는 SID-04/SID-11에서 진단 테스트와 함께
 확장합니다. 이 표의 코드를 변경하거나 기존 스키마 진단을 새 코드로 덮어쓰지 않습니다.
 
 기본 빌드의 `Alice.Runtime.Contracts`가 헤더 6개를 각각 단독 컴파일하고 소비자 예제와
@@ -308,6 +323,60 @@ move-construct 후 원본을 파괴하며, 제거 시 마지막 원소를 이동
 질의는 가장 작은 풀을 기준으로 교집합을 모아 엔티티 인덱스순으로 반환합니다.
 `World.Query`, `World.CommitDestructions` 프로파일 영역을 제공합니다. 질의 결과의 배열 할당과
 정렬 비용이 있으며, 성능 수치는 아직 측정하지 않았습니다.
+
+### 씬 로더 — SID-03
+
+`Engine/Runtime/Scene/`은 두 공개 헤더로 나뉩니다. `Components.h`는 스키마 컴포넌트 13종
+(transform + `alice/actor/1` `components`의 12종)의 네이티브 구조체와 코덱 등록
+(`RegisterCoreComponents`, `CreateCoreComponentRegistry`)이고, `SceneLoader.h`는 `LoadScene`과
+`Scene`입니다. 코덱은 컴포넌트마다 필드 목록 하나로 decode/encode를 함께 정의하고, 기본값은
+구조체 초기화식입니다. 스키마 `.Default()`와 어긋나면 테스트가 실패합니다.
+
+로딩 순서는 (1) 최상위 검증과 environment, (2) `preload` 전부를 문서 순서로, (3) 액터를
+깊이 우선(부모 먼저)으로 만듭니다. 첫 엔티티는 preload가 모두 끝난 뒤에 생깁니다.
+계층은 명시적 스택으로 따라가며 깊이 256(`kMaxSceneHierarchyDepth`)을 넘는 하위 트리는
+`runtime.scene.hierarchy_too_deep` 진단 하나와 함께 건너뜁니다. 액터마다 문서 경로를 들고 있어
+깊이에 제한이 없으면 생성된 문서 하나로 메모리가 깊이의 제곱으로 늘기 때문입니다.
+기본 preloader는 텍스트 문서를 파싱·검증해 보관하고, 바이너리는 존재만 확인합니다.
+
+**부분 로딩.** 문서가 씬이 아니거나 레지스트리를 쓸 수 없을 때만 실패합니다. 그 밖에는 각 노드를
+스키마로 한 번 검증하고(원래 진단 코드 그대로), 오류가 그 경로 아래에 없는 컴포넌트만 World에
+넣습니다. 잘못된 transform은 항등으로 대체해 자식이 부모 아래에 남게 합니다. 건너뛴 것은 모두
+진단과 `runtime` 채널의 `runtime.scene.*` 구조화 로그(`component_skipped`, `transform_defaulted`,
+`preload_failed`, `actor_skipped`, 요약 `loaded`)로 나갑니다. 프로파일 영역은 `Scene.Load`입니다. 엄격한 정책이 필요하면 호출자가
+`diagnostics.HasErrors()`를 봅니다.
+
+**계층은 World 밖에 있습니다.** 이름·태그·active·부모/자식은 `Scene::Actors()`가 들고,
+`Scene::WorldFromLocal`이 `parent * T * Ry * Rx * Rz * S`로 합성합니다. 스키마에 없는 문자열
+컴포넌트를 ECS에 넣지 않는다는 위 계약을 지키기 위해서입니다. 대가로 `ExtractRenderView(view)`가
+부모를 볼 수 없으므로, 계층을 World로 옮길지(스키마 결정) 추출 서명을 바꿀지는 SID-11에서 정합니다.
+
+`Engine/Play`는 아직 이 로더를 쓰지 않고 자기 방식으로 씬을 읽습니다. 옮기는 일은 SID-10입니다.
+
+### 프레임 루프 — SID-06
+
+`Engine/Runtime/Engine/FrameLoop.h`는 가변 렌더 프레임과 고정 시뮬레이션 스텝(기본 1/60초)을
+섞습니다. 호스트는 OS 메시지 펌프를 돌고 프레임마다 `Advance(callbacks)`를 한 번 부릅니다.
+루프는 `simulate`를 0..`maxStepsPerFrame`번, `audio`·`render`·`present`를 정확히 한 번씩 부르고
+남은 누산/스텝을 `alpha`로 넘깁니다. `present`는 `Profiler::EndFrame` **뒤**에 불립니다 —
+vsync 대기는 일이 아니라 기다림이라 `Frame`·`Render` 예산에 넣으면 매 프레임 초과가 됩니다.
+렌더 제출은 콜백 뒤에 있어 Runtime은 RHI·Render를 모릅니다.
+
+- **시계 주입:** `IFrameClock`. 실제 플레이는 `SteadyFrameClock`, 테스트는 `ManualFrameClock`.
+  누산은 정수 나노초라 같은 시계 열이면 어느 PC에서나 같은 스텝 수가 나옵니다.
+- **델타 클램프:** `maxStepsPerFrame` × 스텝(기본 6 = 60Hz 에서 약 0.1초)을 넘는 경과는 버리고
+  `runtime.frame.delta_clamped`(warn, `rawMs`·`clampedMs`·`droppedMs`·`fixedStepMs`·`frame`)를 남깁니다.
+  측정한 프레임 시간이 상한에 붙어 있으면 클램프를 의심하십시오.
+- **프로파일러:** `Profiler::BeginFrame/EndFrame`과 `Log::SetFrame`을 루프가 부릅니다.
+  존은 `Frame` ⊃ (`Simulation` × 스텝 수, `Audio`, `Render`)입니다. 이 이름이 `budgets`의 키입니다.
+- **예산:** `ApplyProjectBudgets(project.root, diags)`가 project 문서의 `budgets`를 주입합니다.
+  문서가 정본이라 먼저 기존 예산을 지웁니다. 잘못된 항목은 `runtime.budget.not_map`·
+  `runtime.budget.not_number`·`runtime.budget.below_minimum` 진단(위치·경로·힌트)을 남기고 건너뜁니다.
+  하한 0.001ms 는 project 스키마의 `budgets` 최솟값과 같아 `alice check`·에디터·플레이어가 같은 판정을 냅니다.
+
+`Tools/AlicePlayer`가 이 루프 위에서 돕니다. 한 프레임의 순서(입력 샘플 → 스텝 → 소리 → 그리기 →
+present)는 `Engine/Play/Driver.h`의 `FrameDriver`가 정하고, 창 플레이어에는 OS에 닿는 부분만 남습니다.
+그래서 그 순서를 창 없이 테스트합니다. `Engine/Play`는 아직 보간하지 않으므로 플레이어는 `alpha`를 쓰지 않습니다.
 
 ### 대안과 비용
 
@@ -334,7 +403,7 @@ move-construct 후 원본을 파괴하며, 제거 시 마지막 원소를 이동
 | Verbs | 2,000 | `CoreVerbs.cpp` (**엔진 API 표면 그 자체**) |
 | RHI | 2,000 | `RHIDevice.h` (~160줄 인터페이스), `NullDevice.cpp` (검증기) |
 | Tools | 1,400 | `Commands_Doc.cpp`, `Commands_Info.cpp` |
-| Runtime | 공개 헤더 6개 + ECS | `ECS/World.cpp`, `ECS/ComponentRegistry.cpp`, `ECS/NativePool.cpp` |
+| Runtime | 공개 헤더 6개 + ECS + Scene + 프레임 루프 | `ECS/World.cpp`, `ECS/ComponentRegistry.cpp`, `Scene/SceneLoader.cpp`, `Engine/FrameLoop.cpp` |
 | Editor (Tools) | 문서 모델 + Win32/GDI | `Tools/AliceEditor/` (기존 Doc/Schema/Verbs 소비, 엔진 공개 헤더 변경 없음) |
 | Tests | 2,500 | 실행 테스트 Windows 173개 / 기타 171개 + Runtime 컴파일 계약 + Windows 창 smoke |
 

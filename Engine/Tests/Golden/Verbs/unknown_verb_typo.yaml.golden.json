@@ -1,0 +1,15 @@
+{
+  "input": "Verbs/unknown_verb_typo.yaml",
+  "diagnostics": [
+    {
+      "code": "verb.unknown",
+      "severity": "error",
+      "line": 8,
+      "column": 21,
+      "path": "rules[0].do[0]",
+      "message": "'audio.plya' 는 없는 동사다",
+      "hint": "'audio.play' 을(를) 뜻했는가? `alice verbs` 로 전체 목록을 볼 수 있다",
+      "suggestion": "audio.play"
+    }
+  ]
+}

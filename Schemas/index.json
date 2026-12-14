@@ -155,7 +155,7 @@
       "file": "alice-project-1.schema.json",
       "title": "Project",
       "description": "프로젝트 전체 설정. 엔진이 가장 먼저 읽는 문서다",
-      "fields": 10
+      "fields": 11
     },
     {
       "id": "alice/scene/1",

@@ -1,0 +1,32 @@
+{
+  "input": "Json/bad_literal.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.bad_literal",
+      "severity": "error",
+      "line": 2,
+      "column": 65,
+      "path": "",
+      "message": "'true' 이(가) 와야 한다",
+      "hint": "true / false / null 은 소문자로만 쓴다"
+    },
+    {
+      "code": "doc.json.expected_separator",
+      "severity": "error",
+      "line": 2,
+      "column": 66,
+      "path": "",
+      "message": "',' 또는 '}}' 가 와야 한다. 'r' 를 만났다",
+      "hint": ""
+    },
+    {
+      "code": "doc.json.expected_key",
+      "severity": "error",
+      "line": 2,
+      "column": 67,
+      "path": "",
+      "message": "객체의 키가 와야 한다. 'u' 를 만났다",
+      "hint": "JSON 의 키는 반드시 겹따옴표 문자열이다"
+    }
+  ]
+}

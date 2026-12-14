@@ -1,0 +1,8 @@
+# expect: doc.parse.expected_key
+# 후속 작업: 맵 루트 뒤의 '---' 는 multi_document 가 아니라 expected_key 로 나오고,
+# 힌트가 '콜론 뒤에는 공백' 이라 엉뚱하다. 지금 동작을 고정해 두고 고칠 때 골든을 갱신한다.
+schema: alice/material/1
+name: Steel
+---
+schema: alice/material/1
+name: Steel

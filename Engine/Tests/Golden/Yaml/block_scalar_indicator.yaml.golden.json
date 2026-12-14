@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/block_scalar_indicator.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.block_scalar_indicator",
+      "severity": "error",
+      "line": 4,
+      "column": 1,
+      "path": "",
+      "message": "블록 스칼라 지시자를 지원하지 않는다: |x",
+      "hint": "'|', '|-', '|+', '>', '>-', '>+' 만 쓸 수 있다"
+    }
+  ]
+}

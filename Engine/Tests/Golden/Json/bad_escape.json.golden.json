@@ -1,0 +1,23 @@
+{
+  "input": "Json/bad_escape.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.bad_escape",
+      "severity": "error",
+      "line": 2,
+      "column": 46,
+      "path": "",
+      "message": "알 수 없는 이스케이프: \\q",
+      "hint": ""
+    },
+    {
+      "code": "doc.json.bad_escape",
+      "severity": "error",
+      "line": 2,
+      "column": 67,
+      "path": "",
+      "message": "\\u 뒤에 16진수 4자리가 와야 한다",
+      "hint": ""
+    }
+  ]
+}

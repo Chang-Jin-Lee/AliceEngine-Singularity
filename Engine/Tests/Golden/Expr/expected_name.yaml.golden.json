@@ -1,0 +1,14 @@
+{
+  "input": "Expr/expected_name.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.expected_name",
+      "severity": "error",
+      "line": 6,
+      "column": 20,
+      "path": "rules[0].when",
+      "message": "'.' 뒤에 이름이 와야 한다",
+      "hint": ""
+    }
+  ]
+}

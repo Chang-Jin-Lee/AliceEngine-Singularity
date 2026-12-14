@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/trailing_content.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.trailing_content",
+      "severity": "error",
+      "line": 4,
+      "column": 1,
+      "path": "",
+      "message": "구조 밖에 남은 내용이 있다: - stray",
+      "hint": "들여쓰기가 어긋났을 가능성이 높다. 위 블록과 열을 맞춰라"
+    }
+  ]
+}

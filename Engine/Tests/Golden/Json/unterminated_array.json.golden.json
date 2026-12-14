@@ -1,0 +1,23 @@
+{
+  "input": "Json/unterminated_array.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.unterminated_array",
+      "severity": "error",
+      "line": 2,
+      "column": 55,
+      "path": "",
+      "message": "'[' 가 닫히지 않았다",
+      "hint": ""
+    },
+    {
+      "code": "doc.json.unterminated_object",
+      "severity": "error",
+      "line": 2,
+      "column": 1,
+      "path": "",
+      "message": "'{' 가 닫히지 않았다",
+      "hint": ""
+    }
+  ]
+}

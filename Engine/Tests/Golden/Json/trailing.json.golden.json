@@ -1,0 +1,14 @@
+{
+  "input": "Json/trailing.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.trailing",
+      "severity": "error",
+      "line": 2,
+      "column": 51,
+      "path": "",
+      "message": "최상위 값 뒤에 남은 내용이 있다: 'x'",
+      "hint": "JSON 문서에는 최상위 값이 하나만 온다"
+    }
+  ]
+}
