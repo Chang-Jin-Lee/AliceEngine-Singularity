@@ -181,7 +181,15 @@ Result<Matrix4> Scene::WorldFromLocal(const WorldReadView& view, EntityId entity
     math::Mat4 world;
     for (;;) {
         auto local = view.Get<Transform>(actor->entity, *m_impl->transform);
-        if (!local) return local.Error();
+        if (!local) {
+            // The ECS error knows the entity, not the content; point at the actor that broke the chain.
+            Diagnostic d = local.Error();
+            if (d.file.empty()) d.file = actor->source.file;
+            if (d.path.empty() || d.path == "runtime") d.path = actor->source.path;
+            if (!d.mark.Valid()) d.mark = actor->source.mark;
+            d.message += Fmt(" (transform of actor '{}')", actor->name);
+            return d;
+        }
         const Transform& t = *local.Value();
         auto f = [](const Vector3& v) {
             return math::Vec3{static_cast<float>(v[0]), static_cast<float>(v[1]), static_cast<float>(v[2])};
@@ -382,6 +390,7 @@ private:
         const doc::Value* node;
         std::string path;
         usize parent;
+        usize depth;   // Roots are 1.
     };
 
     void LoadActors() {
@@ -390,18 +399,40 @@ private:
         // Explicit stack: hierarchy depth is content-controlled and must not reach the call stack.
         std::vector<Pending> stack;
         for (usize i = actors->Size(); i-- > 0;)
-            stack.push_back({&actors->At(i), Fmt("actors[{}]", static_cast<u64>(i)), kNoParent});
+            stack.push_back({&actors->At(i), Fmt("actors[{}]", static_cast<u64>(i)), kNoParent, 1});
         while (!stack.empty()) {
             Pending next = std::move(stack.back());
             stack.pop_back();
+            if (next.depth > kMaxSceneHierarchyDepth) {
+                TooDeep(*next.node, next.path, next.depth);
+                continue;
+            }
             const usize index = LoadActor(*next.node, next.path, next.parent);
             if (index == kNoParent) continue;   // The subtree cannot be read without its parent mapping.
             if (const doc::Value* children = next.node->Find("children"); children && children->IsSeq()) {
                 for (usize i = children->Size(); i-- > 0;)
-                    stack.push_back({&children->At(i),
-                                     Fmt("{}.children[{}]", next.path, static_cast<u64>(i)), index});
+                    stack.push_back({&children->At(i), Fmt("{}.children[{}]", next.path, static_cast<u64>(i)),
+                                     index, next.depth + 1});
             }
         }
+    }
+
+    // One diagnostic per skipped subtree root; its descendants are never visited.
+    void TooDeep(const doc::Value& node, const std::string& path, usize depth) {
+        DiagnosticBag local;
+        Diagnostic& d = local.Error("runtime.scene.hierarchy_too_deep",
+            Fmt("actor is nested {} levels deep; the loader stops at {}, so it and its children are not loaded",
+                static_cast<u64>(depth), static_cast<u64>(kMaxSceneHierarchyDepth)));
+        d.mark = node.mark;
+        d.path = path;
+        d.hint = Fmt("flatten the hierarchy: move this actor under a shallower parent so no chain of "
+                     "'children' exceeds {} levels", static_cast<u64>(kMaxSceneHierarchyDepth));
+        Flush(local, node.mark);
+        ALICE_LOG_ERROR("runtime", "runtime.scene.actor_skipped")
+            .Msg("actor hierarchy is too deep; the subtree is not loaded")
+            .F("file", m_file).F("path", path).F("line", node.mark.line)
+            .F("depth", static_cast<u64>(depth)).F("limit", static_cast<u64>(kMaxSceneHierarchyDepth))
+            .F("code", std::string_view("runtime.scene.hierarchy_too_deep"));
     }
 
     usize LoadActor(const doc::Value& node, const std::string& path, usize parent) {

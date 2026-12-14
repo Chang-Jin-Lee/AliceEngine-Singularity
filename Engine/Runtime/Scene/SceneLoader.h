@@ -61,6 +61,13 @@ struct SceneLoadOptions {
 
 inline constexpr usize kNoParent = static_cast<usize>(-1);
 
+// Deepest actor nesting the loader builds (roots are depth 1). Every actor keeps its document path,
+// whose length grows with depth, and hierarchy queries walk to the root, so an unbounded depth from a
+// generated document would cost O(depth²) memory. Text files cannot get near this (the YAML/JSON
+// parsers stop at 64 levels, about 31 actor levels); deeper subtrees are skipped with
+// runtime.scene.hierarchy_too_deep.
+inline constexpr usize kMaxSceneHierarchyDepth = 256;
+
 // Per-actor data the ECS deliberately does not hold (see Docs/ARCHITECTURE.md: names, tags and
 // hierarchy are not ad-hoc string components). Indices refer to Scene::Actors().
 struct SceneActor {

@@ -292,6 +292,7 @@ SID-03의 활성 계층 밖 엔티티와 `mesh.visible=false`는 추출에서 �
 | `runtime.scene.preload_missing` | preload 대상 파일 없음 / 콘텐츠 루트 기준 경로 수정 |
 | `runtime.scene.preload_unknown_schema` | preload 문서의 스키마가 미등록 / 등록된 `schema:` 사용 |
 | `runtime.scene.component_unbound` | 스키마는 아는데 이 레지스트리에 바인딩이 없음 (경고) / 바인딩 등록 |
+| `runtime.scene.hierarchy_too_deep` | 액터 중첩이 `kMaxSceneHierarchyDepth`(256)를 넘음 — 그 하위 트리는 로드하지 않음 / 계층을 얕게 |
 | `runtime.scene.duplicate_actor_name` | 같은 씬에서 액터 이름 중복 (경고) / 이름을 유일하게 |
 | `runtime.scene.entity_unknown` | 이 Scene이 만들지 않은 엔티티로 계층 질의 / `Scene::Actors()`의 ID 사용 |
 
@@ -326,6 +327,9 @@ move-construct 후 원본을 파괴하며, 제거 시 마지막 원소를 이동
 
 로딩 순서는 (1) 최상위 검증과 environment, (2) `preload` 전부를 문서 순서로, (3) 액터를
 깊이 우선(부모 먼저)으로 만듭니다. 첫 엔티티는 preload가 모두 끝난 뒤에 생깁니다.
+계층은 명시적 스택으로 따라가며 깊이 256(`kMaxSceneHierarchyDepth`)을 넘는 하위 트리는
+`runtime.scene.hierarchy_too_deep` 진단 하나와 함께 건너뜁니다. 액터마다 문서 경로를 들고 있어
+깊이에 제한이 없으면 생성된 문서 하나로 메모리가 깊이의 제곱으로 늘기 때문입니다.
 기본 preloader는 텍스트 문서를 파싱·검증해 보관하고, 바이너리는 존재만 확인합니다.
 
 **부분 로딩.** 문서가 씬이 아니거나 레지스트리를 쓸 수 없을 때만 실패합니다. 그 밖에는 각 노드를

@@ -5,6 +5,7 @@
 #include "TestFramework.h"
 
 #include "Doc/Document.h"
+#include "Doc/JsonParser.h"
 #include "Doc/Writer.h"
 #include "Foundation/FileSystem.h"
 #include "Foundation/Log.h"
@@ -389,6 +390,90 @@ ALICE_TEST(RuntimeScene, ChildrenBecomeTransformHierarchy) {
         Fmt("local +Z went to ({}, {}, {})", m[8], m[9], m[10]));
     ALICE_CHECK_MSG(Near(m[0], 0) && Near(m[1], 0) && Near(m[2], -1),
         Fmt("local +X went to ({}, {}, {})", m[0], m[1], m[2]));
+}
+
+// A query that breaks mid-chain must say which actor broke it, not just which entity slot.
+ALICE_TEST(RuntimeScene, WorldFromLocalFailurePointsAtTheActor) {
+    Env env;
+    DiagnosticBag diagnostics;
+    auto loaded = LoadScene(Parse(kTree), env.components, diagnostics, env.Options());
+    ALICE_REQUIRE_MSG(loaded.IsOk(), Codes(diagnostics));
+    Scene& scene = *loaded.Value();
+    const SceneActor* arm = scene.FindActor("Arm");
+    const SceneActor* hand = scene.FindActor("Hand");
+    ALICE_REQUIRE(arm != nullptr && hand != nullptr);
+    ALICE_REQUIRE(scene.GetWorld().RemoveComponent(arm->entity, scene.Components()->Find("transform").Value()).IsOk());
+
+    auto view = scene.GetWorld().AcquireRead();
+    ALICE_REQUIRE(view.IsOk());
+    auto broken = scene.WorldFromLocal(view.Value(), hand->entity);   // Hand → Arm (no transform) → Root.
+    ALICE_REQUIRE(broken.IsErr());
+    const Diagnostic& d = broken.Error();
+    ALICE_CHECK_STR(d.code, "runtime.component.missing");
+    ALICE_CHECK(!d.hint.empty());
+    ALICE_CHECK_STR(d.file, "test.scene.yaml");
+    ALICE_CHECK_EQ(d.mark.line, LineOf(kTree, "name: Arm"));
+    ALICE_CHECK_MSG(d.message.find("'Arm'") != std::string::npos, d.message);
+}
+
+namespace {
+// N0 → N1 → … as a single chain, one actor per line, each 1 m above its parent. JSON because the
+// YAML parser's nesting limit stops far below the loader's hierarchy limit.
+std::string DeepChain(usize levels) {
+    std::string text = "{\"schema\": \"alice/scene/1\", \"name\": \"Deep\", \"actors\": [";
+    for (usize i = 0; i < levels; ++i) {
+        text += "\n{\"name\": \"N" + std::to_string(i) + "\", \"transform\": {\"position\": [0, 1, 0]}";
+        if (i + 1 < levels) text += ", \"children\": [";
+    }
+    for (usize i = 0; i < levels; ++i) text += i + 1 < levels ? "}]" : "}";
+    return text + "]}\n";
+}
+}
+
+// Depth is content-controlled: past the limit the subtree is skipped once, located and hinted,
+// and everything above it still loads and composes.
+ALICE_TEST(RuntimeScene, TooDeepHierarchyIsCutAndExplained) {
+    Env env;
+    LogCapture logs;
+    constexpr usize kExtra = 4;
+    doc::Document document;
+    document.path = "deep.scene.json";
+    document.syntax = doc::Syntax::Json;
+    document.text = DeepChain(kMaxSceneHierarchyDepth + kExtra);
+    DiagnosticBag parse;
+    doc::JsonParseOptions json;
+    json.maxDepth = 4096;
+    ALICE_REQUIRE_MSG(doc::ParseJson(document.text, document.root, parse, json), Codes(parse));
+
+    DiagnosticBag diagnostics;
+    auto loaded = LoadScene(document, env.components, diagnostics, env.Options());
+    ALICE_REQUIRE_MSG(loaded.IsOk(), Codes(diagnostics));
+    const Scene& scene = *loaded.Value();
+    ALICE_CHECK_EQ(static_cast<u64>(scene.Actors().size()), static_cast<u64>(kMaxSceneHierarchyDepth));
+    ALICE_CHECK(scene.FindActor(Fmt("N{}", static_cast<u64>(kMaxSceneHierarchyDepth))) == nullptr);
+
+    ALICE_CHECK_EQ(static_cast<u64>(diagnostics.Size()), static_cast<u64>(1));   // Once, not per descendant.
+    const Diagnostic* deep = FindDiag(diagnostics, "runtime.scene.hierarchy_too_deep");
+    ALICE_REQUIRE_MSG(deep != nullptr, Codes(diagnostics));
+    ALICE_CHECK(deep->severity == Severity::Error);
+    ALICE_CHECK_STR(deep->file, "deep.scene.json");
+    ALICE_CHECK_EQ(deep->mark.line, LineOf(document.text, Fmt("\"N{}\"", static_cast<u64>(kMaxSceneHierarchyDepth))));
+    ALICE_CHECK(deep->hint.find("flatten") != std::string::npos);
+    const LogRecord* skipped = logs.sink->Find("runtime.scene.actor_skipped", "code", "runtime.scene.hierarchy_too_deep");
+    ALICE_REQUIRE(skipped != nullptr);
+    bool numericDepth = false;
+    for (const LogField& f : skipped->fields)
+        if (f.name == "depth" && f.ValueToText() == Fmt("{}", static_cast<u64>(kMaxSceneHierarchyDepth + 1)))
+            numericDepth = true;
+    ALICE_CHECK(numericDepth);
+
+    // The deepest loaded actor still composes through every ancestor.
+    const SceneActor& last = scene.Actors().back();
+    auto view = scene.GetWorld().AcquireRead();
+    ALICE_REQUIRE(view.IsOk());
+    auto m = scene.WorldFromLocal(view.Value(), last.entity);
+    ALICE_REQUIRE(m.IsOk());
+    ALICE_CHECK_MSG(Near(m.Value()[13], static_cast<f32>(kMaxSceneHierarchyDepth)), Fmt("y = {}", m.Value()[13]));
 }
 
 namespace {
