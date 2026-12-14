@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/anchor_unsupported.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.anchor_unsupported",
+      "severity": "error",
+      "line": 3,
+      "column": 7,
+      "path": "",
+      "message": "앵커(&)를 지원하지 않는다",
+      "hint": "값을 재사용하려면 별도 파일로 빼고 $ref 로 가리켜라"
+    }
+  ]
+}

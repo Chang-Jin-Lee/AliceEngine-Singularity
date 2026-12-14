@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/unterminated_string.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.unterminated_string",
+      "severity": "error",
+      "line": 3,
+      "column": 7,
+      "path": "",
+      "message": "문자열의 따옴표가 닫히지 않았다",
+      "hint": "같은 종류의 따옴표로 닫아라"
+    }
+  ]
+}

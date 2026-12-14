@@ -23,3 +23,11 @@ indent_size = 2
 
 [Makefile]
 indent_style = tab
+
+# 골든 입력은 일부러 망가뜨린 문서다. 탭·끝 공백·마지막 줄바꿈 없음이 결함 자체인 사례가 있다.
+# 편집기가 저장하며 고치면 진단 위치가 바뀌고 --update-golden 이 그대로 받아 적는다.
+[Engine/Tests/Golden/**]
+trim_trailing_whitespace = false
+insert_final_newline = unset
+indent_style = unset
+indent_size = unset

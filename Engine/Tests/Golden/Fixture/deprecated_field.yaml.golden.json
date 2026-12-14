@@ -1,0 +1,14 @@
+{
+  "input": "Fixture/deprecated_field.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.deprecated_field",
+      "severity": "warning",
+      "line": 3,
+      "column": 8,
+      "path": "color",
+      "message": "'color' 는 폐기되었다",
+      "hint": "대신 'tint' 를 쓰라"
+    }
+  ]
+}

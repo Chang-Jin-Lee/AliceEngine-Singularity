@@ -1,0 +1,4 @@
+# expect: doc.parse.directive_unsupported
+%YAML 1.2
+schema: alice/material/1
+name: Steel

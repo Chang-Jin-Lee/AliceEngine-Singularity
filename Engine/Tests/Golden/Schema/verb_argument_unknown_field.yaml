@@ -1,0 +1,8 @@
+# expect: schema.unknown_field
+schema: alice/behavior/1
+name: Golden
+variables: { hp: 3 }
+rules:
+  - when: physics.grounded
+    do:
+      - audio.play: { sond: sounds/jump.sound.yaml }

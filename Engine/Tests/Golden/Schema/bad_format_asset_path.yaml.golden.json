@@ -1,0 +1,14 @@
+{
+  "input": "Schema/bad_format_asset_path.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.bad_format",
+      "severity": "error",
+      "line": 6,
+      "column": 12,
+      "path": "components.mesh.asset",
+      "message": "'meshes\\cube.mesh' 는 asset-path 형식이 아니다",
+      "hint": "역슬래시 대신 슬래시(/)를 쓰라. 경로는 플랫폼 중립이어야 한다"
+    }
+  ]
+}

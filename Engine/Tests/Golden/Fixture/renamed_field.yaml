@@ -1,0 +1,3 @@
+# expect: schema.renamed_field
+schema: alice-test/golden/1
+model: meshes/cube.mesh

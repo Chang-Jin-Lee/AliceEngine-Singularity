@@ -1,0 +1,5 @@
+# expect: doc.parse.duplicate_key
+schema: alice/material/1
+name: Steel
+shader: pbr
+shader: unlit

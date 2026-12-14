@@ -1,0 +1,15 @@
+{
+  "input": "Expr/unknown_name_typo.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.unknown_name",
+      "severity": "error",
+      "line": 6,
+      "column": 18,
+      "path": "rules[0].when",
+      "message": "'physics.grounde' 는 식에서 쓸 수 있는 이름이 아니다",
+      "hint": "'physics.grounded' 을(를) 뜻했는가? `alice verbs --symbols` 로 쓸 수 있는 이름 전체를 볼 수 있다",
+      "suggestion": "physics.grounded"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+# expect: expr.unclosed_call
+schema: alice/behavior/1
+name: Golden
+variables: { hp: 3 }
+rules:
+  - when: input.pressed("Jump"
+    do:
+      - var.set: { name: hp, value: 1 }

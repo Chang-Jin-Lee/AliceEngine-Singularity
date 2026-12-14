@@ -1,0 +1,14 @@
+{
+  "input": "Expr/unclosed_paren.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.unclosed_paren",
+      "severity": "error",
+      "line": 6,
+      "column": 11,
+      "path": "rules[0].when",
+      "message": "'(' 가 닫히지 않았다",
+      "hint": ""
+    }
+  ]
+}

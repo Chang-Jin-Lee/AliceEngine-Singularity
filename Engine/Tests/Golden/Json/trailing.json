@@ -1,0 +1,2 @@
+// expect: doc.json.trailing
+{ "schema": "alice/material/1", "name": "Steel" } x

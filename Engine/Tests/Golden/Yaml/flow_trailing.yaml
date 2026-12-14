@@ -1,0 +1,4 @@
+# expect: doc.parse.flow_trailing
+schema: alice/actor/1
+name: Crate
+transform: { position: [0, 1, 0] } extra

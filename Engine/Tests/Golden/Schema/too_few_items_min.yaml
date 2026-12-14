@@ -1,0 +1,4 @@
+# expect: schema.too_few_items
+schema: alice/behavior/1
+name: Golden
+rules: []

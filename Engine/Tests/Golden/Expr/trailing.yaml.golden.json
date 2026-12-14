@@ -1,0 +1,14 @@
+{
+  "input": "Expr/trailing.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.trailing",
+      "severity": "error",
+      "line": 6,
+      "column": 28,
+      "path": "rules[0].when",
+      "message": "식 뒤에 남은 내용이 있다: 'hp'",
+      "hint": "괄호가 맞는지, 연산자를 빠뜨리지 않았는지 확인하라"
+    }
+  ]
+}

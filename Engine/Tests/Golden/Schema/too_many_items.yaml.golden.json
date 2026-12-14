@@ -1,0 +1,14 @@
+{
+  "input": "Schema/too_many_items.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.too_many_items",
+      "severity": "error",
+      "line": 4,
+      "column": 21,
+      "path": "transform.scale",
+      "message": "항목이 4개인데 최대 3개까지다",
+      "hint": ""
+    }
+  ]
+}

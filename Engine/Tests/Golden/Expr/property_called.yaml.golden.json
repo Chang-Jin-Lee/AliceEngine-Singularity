@@ -1,0 +1,14 @@
+{
+  "input": "Expr/property_called.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.property_called",
+      "severity": "error",
+      "line": 6,
+      "column": 18,
+      "path": "rules[0].when",
+      "message": "'physics.grounded' 는 값이다. 함수처럼 부를 수 없다",
+      "hint": "괄호를 지워라: physics.grounded"
+    }
+  ]
+}

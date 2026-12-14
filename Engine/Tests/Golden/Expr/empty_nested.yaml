@@ -1,0 +1,12 @@
+# expect: expr.empty
+# rules.when 의 빈 식은 스키마가 schema.bad_format 으로 먼저 잡는다.
+# 스키마가 보지 않는 자유 맵(log.write 의 fields) 안의 when: 에서만 식 검사까지 닿는다.
+schema: alice/behavior/1
+name: Golden
+variables: { hp: 3 }
+rules:
+  - when: physics.grounded
+    do:
+      - log.write:
+          event: gameplay.golden.nested
+          fields: { when: "" }
