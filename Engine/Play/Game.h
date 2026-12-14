@@ -47,7 +47,7 @@ struct DrawMesh {
     math::Vec4   tint{1, 1, 1, 1};
 };
 
-struct DrawText {
+struct DrawLabel {
     std::string  text;
     float        x = 0, y = 0;   ///< 1920×1080 가상 화면의 픽셀 좌표 (정렬 기준점)
     float        size = 32;      ///< 같은 가상 화면 기준 글자 높이(px)
@@ -75,7 +75,7 @@ struct Frame {
     FrameLight                  light;
     std::vector<DrawPrimitive>  primitives;
     std::vector<DrawMesh>       meshes;
-    std::vector<DrawText>       texts;
+    std::vector<DrawLabel>       texts;
 };
 
 struct InputActionInfo {

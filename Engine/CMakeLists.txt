@@ -98,6 +98,21 @@ alice_module(Alice.Play
         Play/Game.cpp
 )
 
+# ── Audio / Render (플레이어용) ─────────────────────────────────────────────
+# Windows 가 주는 API 만 쓴다: WinMM(소리), D3D11·DXGI·D3DCompiler(그림), GDI(글자), WIC(PNG).
+if(WIN32)
+    alice_module(Alice.Audio
+        FOLDER "Engine"
+        DEPS Alice.Doc winmm
+        SOURCES Audio/SynthAudio.h Audio/SynthAudio.cpp
+    )
+    alice_module(Alice.Render
+        FOLDER "Engine"
+        DEPS Alice.Play d3d11 dxgi d3dcompiler gdi32 windowscodecs ole32
+        SOURCES Render/Renderer.h Render/Renderer.cpp
+    )
+endif()
+
 # ── RHI ─────────────────────────────────────────────────────────────────────
 # 백엔드 중립 그래픽 인터페이스.
 add_subdirectory(RHI)

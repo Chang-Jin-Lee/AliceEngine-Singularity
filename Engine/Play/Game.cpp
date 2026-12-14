@@ -746,7 +746,7 @@ void Game::BuildFrame(Frame& out) const {
             out.light.intensity = static_cast<float>(a.lightIntensity);
         }
         if (a.hasText) {
-            DrawText t;
+            DrawLabel t;
             t.text = g.RenderText(a.text);
             if (t.text.empty()) continue;
             float ax = 0, ay = 0;
