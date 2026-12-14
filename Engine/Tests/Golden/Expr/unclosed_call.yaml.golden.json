@@ -1,0 +1,14 @@
+{
+  "input": "Expr/unclosed_call.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.unclosed_call",
+      "severity": "error",
+      "line": 6,
+      "column": 24,
+      "path": "rules[0].when",
+      "message": "'(' 가 닫히지 않았다",
+      "hint": ""
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 # SEE-02 · CI 파이프라인
 
 ```
-상태: 리뷰
+상태: 완료
 크기: M
 선행: 없음
 담당: Claude (hub, seeho/SEE-02-ci)

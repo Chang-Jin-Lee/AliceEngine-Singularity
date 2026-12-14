@@ -150,11 +150,11 @@ Seeho 는 여기에 더해 성능 회귀를 봅니다.
 <!-- backlog:begin: python Scripts/backlog.py --write 가 만든다. 손으로 고치지 마십시오 -->
 | 에이전트 | 대기 | 진행중 | 리뷰 | 완료 |
 |---|---|---|---|---|
-| [Alice](Backlog/alice) | 2 | 0 | 0 | 3 |
-| [Sidney](Backlog/sidney) | 4 | 0 | 0 | 4 |
-| [Monday](Backlog/monday) | 5 | 0 | 0 | 3 |
+| [Alice](Backlog/alice) | 1 | 0 | 0 | 4 |
+| [Sidney](Backlog/sidney) | 3 | 0 | 0 | 5 |
+| [Monday](Backlog/monday) | 6 | 0 | 0 | 3 |
 | [Chrono](Backlog/chrono) | 6 | 0 | 0 | 6 |
-| [Seeho](Backlog/seeho) | 4 | 0 | 2 | 1 |
+| [Seeho](Backlog/seeho) | 3 | 0 | 0 | 4 |
 <!-- backlog:end -->
 
 > 이 표는 `python Scripts/backlog.py --write` 가 각 작업 문서의 `상태:` 를 세어 만듭니다.

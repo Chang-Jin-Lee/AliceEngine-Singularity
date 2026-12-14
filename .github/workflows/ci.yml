@@ -51,27 +51,29 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure -C RelWithDebInfo
 
+      # alice 의 JSON 은 UTF-8 이다. Windows 러너의 python 은 open() 기본 인코딩이 cp1252 라
+      # 한글 진단(예: --assets 의 asset.ref.pending)이 하나만 있어도 UnicodeDecodeError 로 죽는다.
       - name: Test (JSON, 기계용 결과)
         shell: bash
         run: |
           BIN=$(find build -name 'Alice.Tests*' -type f -perm -u+x | head -1)
           "$BIN" --json > test-results.json
-          python -c "import json,sys; d=json.load(open('test-results.json')); sys.exit(0 if d['failed']==0 else 1)"
+          python -c "import json,sys; d=json.load(open('test-results.json', encoding='utf-8')); sys.exit(0 if d['failed']==0 else 1)"
 
       - name: 샘플 콘텐츠 검증
         shell: bash
         run: |
           ALICE=$(find build -name 'alice*' -type f -perm -u+x | head -1)
           "$ALICE" doctor
-          "$ALICE" check Samples --json > check-results.json
-          python -c "import json,sys; d=json.load(open('check-results.json')); sys.exit(0 if d['errors']==0 else 1)"
+          "$ALICE" check Samples --assets --json > check-results.json
+          python -c "import json,sys; d=json.load(open('check-results.json', encoding='utf-8')); sys.exit(0 if d['errors']==0 else 1)"
           "$ALICE" fmt Samples --check
 
       - name: 게임 콘텐츠 검증과 개인 애셋 유출 검사
         shell: bash
         run: |
           ALICE=$(find build -name 'alice*' -type f -perm -u+x | head -1)
-          "$ALICE" check Games
+          "$ALICE" check Games --assets
           "$ALICE" fmt Games --check
           python Scripts/asset_guard.py
 

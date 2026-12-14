@@ -1,0 +1,23 @@
+{
+  "input": "Expr/unterminated_string.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.unterminated_string",
+      "severity": "error",
+      "line": 6,
+      "column": 25,
+      "path": "rules[0].when",
+      "message": "문자열이 닫히지 않았다",
+      "hint": "같은 종류의 따옴표로 닫아라"
+    },
+    {
+      "code": "expr.unclosed_call",
+      "severity": "error",
+      "line": 6,
+      "column": 24,
+      "path": "rules[0].when",
+      "message": "'(' 가 닫히지 않았다",
+      "hint": ""
+    }
+  ]
+}

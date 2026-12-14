@@ -1,0 +1,2 @@
+// expect: doc.json.unterminated_array
+{ "schema": "alice/actor/1", "name": "Crate", "tags": [ "pickup",

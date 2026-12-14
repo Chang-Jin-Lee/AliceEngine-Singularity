@@ -1,0 +1,14 @@
+{
+  "input": "Fixture/renamed_field.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.renamed_field",
+      "severity": "warning",
+      "line": 3,
+      "column": 8,
+      "path": "model",
+      "message": "'model' 은(는) 옛 이름이다",
+      "hint": "'asset' 으로 바꿔라"
+    }
+  ]
+}

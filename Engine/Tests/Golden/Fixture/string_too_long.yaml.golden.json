@@ -1,0 +1,14 @@
+{
+  "input": "Fixture/string_too_long.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.string_too_long",
+      "severity": "error",
+      "line": 3,
+      "column": 7,
+      "path": "code",
+      "message": "길이가 7인데 최대 4까지다",
+      "hint": ""
+    }
+  ]
+}

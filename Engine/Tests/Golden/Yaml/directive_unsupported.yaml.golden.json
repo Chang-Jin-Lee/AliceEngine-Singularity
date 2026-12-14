@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/directive_unsupported.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.directive_unsupported",
+      "severity": "error",
+      "line": 2,
+      "column": 1,
+      "path": "",
+      "message": "YAML 지시자를 지원하지 않는다: %YAML 1.2",
+      "hint": "%YAML / %TAG 줄을 지워라. 이 엔진은 스키마로 버전을 관리한다"
+    }
+  ]
+}

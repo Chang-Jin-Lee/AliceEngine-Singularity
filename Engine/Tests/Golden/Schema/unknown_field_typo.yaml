@@ -1,0 +1,4 @@
+# expect: schema.unknown_field
+schema: alice/actor/1
+name: Crate
+transfrom: { position: [0, 1, 0] }

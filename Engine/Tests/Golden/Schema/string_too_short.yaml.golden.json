@@ -1,0 +1,14 @@
+{
+  "input": "Schema/string_too_short.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.string_too_short",
+      "severity": "error",
+      "line": 3,
+      "column": 7,
+      "path": "name",
+      "message": "길이가 0인데 최소 1이어야 한다",
+      "hint": ""
+    }
+  ]
+}

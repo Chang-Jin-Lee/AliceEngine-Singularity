@@ -1,0 +1,3 @@
+# expect: schema.string_too_long
+schema: alice-test/golden/1
+code: ABCDEFG

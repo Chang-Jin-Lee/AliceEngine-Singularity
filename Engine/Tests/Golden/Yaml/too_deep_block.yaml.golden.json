@@ -1,0 +1,32 @@
+{
+  "input": "Yaml/too_deep_block.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.too_deep",
+      "severity": "error",
+      "line": 68,
+      "column": 131,
+      "path": "",
+      "message": "중첩이 너무 깊다 (한계 64)",
+      "hint": "문서를 나눠라. 이 정도 깊이는 사람도 AI 도 읽지 못한다"
+    },
+    {
+      "code": "doc.parse.unexpected_indent",
+      "severity": "error",
+      "line": 68,
+      "column": 131,
+      "path": "",
+      "message": "들여쓰기가 형제 키보다 깊다",
+      "hint": "위 키의 값으로 만들려면 그 키를 'key:' 로 끝내라. 아니면 128칸에 맞춰라"
+    },
+    {
+      "code": "doc.parse.unexpected_indent",
+      "severity": "error",
+      "line": 69,
+      "column": 133,
+      "path": "",
+      "message": "들여쓰기가 형제 키보다 깊다",
+      "hint": "위 키의 값으로 만들려면 그 키를 'key:' 로 끝내라. 아니면 128칸에 맞춰라"
+    }
+  ]
+}

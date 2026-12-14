@@ -1,7 +1,7 @@
 # SEE-03 · 백로그 상태 자동 집계
 
 ```
-상태: 리뷰
+상태: 완료
 크기: S
 선행: 없음
 담당: Claude (hub, seeho/SEE-03-backlog-aggregate)

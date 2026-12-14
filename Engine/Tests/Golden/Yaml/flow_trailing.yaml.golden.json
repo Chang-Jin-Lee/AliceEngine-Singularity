@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/flow_trailing.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.flow_trailing",
+      "severity": "error",
+      "line": 4,
+      "column": 35,
+      "path": "",
+      "message": "플로우 컬렉션 뒤에 남은 내용이 있다: extra",
+      "hint": "닫는 괄호 위치를 확인하라"
+    }
+  ]
+}

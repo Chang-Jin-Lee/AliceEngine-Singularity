@@ -1,0 +1,14 @@
+{
+  "input": "Verbs/action_not_map_nested.yaml",
+  "diagnostics": [
+    {
+      "code": "verb.action_not_map",
+      "severity": "error",
+      "line": 14,
+      "column": 17,
+      "path": "rules[0].do[0].log.write.fields.do[0]",
+      "message": "동작은 맵이어야 하는데 string 가 왔다",
+      "hint": "각 동작은 동사 하나를 키로 갖는다. 예)  - audio.play: { sound: ... }"
+    }
+  ]
+}

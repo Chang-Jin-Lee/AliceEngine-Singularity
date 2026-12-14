@@ -1,0 +1,4 @@
+# expect: schema.enum_mismatch
+schema: alice/material/1
+name: Steel
+shader: pbrr

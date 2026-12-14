@@ -1,0 +1,5 @@
+# expect: schema.type_mismatch
+schema: alice/actor/1
+name: Crate
+transform:
+  position: 0

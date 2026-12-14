@@ -1,0 +1,4 @@
+# expect: schema.missing_field
+schema: alice/behavior/1
+name: Golden
+variables: { hp: 3 }

@@ -1,0 +1,2 @@
+// expect: doc.json.unexpected_end
+{ "schema": "alice/material/1", "name": 

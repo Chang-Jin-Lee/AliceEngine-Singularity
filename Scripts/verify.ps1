@@ -96,12 +96,12 @@ Step '테스트' {
 
 # ── 3. 콘텐츠 검증 ─────────────────────────────────────────────────────────
 Step '샘플 콘텐츠' {
-    & $alice check Samples 2>&1
-} 'alice check Samples 로 자세히 보십시오. 진단에 고치는 법이 붙어 있습니다.'
+    & $alice check Samples --assets 2>&1
+} 'alice check Samples --assets 로 자세히 보십시오. 진단에 고치는 법이 붙어 있습니다.'
 
 Step '게임 콘텐츠' {
-    & $alice check Games 2>&1
-} 'alice check Games 로 자세히 보십시오. 진단에 고치는 법이 붙어 있습니다.'
+    & $alice check Games --assets 2>&1
+} 'alice check Games --assets 로 자세히 보십시오. 진단에 고치는 법이 붙어 있습니다.'
 
 Step '개인 애셋 유출 검사' {
     python Scripts/asset_guard.py 2>&1

@@ -1,0 +1,23 @@
+{
+  "input": "Yaml/bad_escape.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.bad_escape",
+      "severity": "error",
+      "line": 3,
+      "column": 7,
+      "path": "",
+      "message": "\\u 뒤에 16진수 4자리가 없다",
+      "hint": ""
+    },
+    {
+      "code": "doc.parse.bad_escape",
+      "severity": "error",
+      "line": 4,
+      "column": 8,
+      "path": "",
+      "message": "\\u 이스케이프가 16진수가 아니다",
+      "hint": ""
+    }
+  ]
+}

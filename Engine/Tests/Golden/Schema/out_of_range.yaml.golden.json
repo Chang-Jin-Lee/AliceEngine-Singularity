@@ -1,0 +1,23 @@
+{
+  "input": "Schema/out_of_range.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.out_of_range",
+      "severity": "error",
+      "line": 5,
+      "column": 13,
+      "path": "params.metallic",
+      "message": "1.5 는 최댓값 1.0 보다 크다",
+      "hint": ""
+    },
+    {
+      "code": "schema.out_of_range",
+      "severity": "error",
+      "line": 6,
+      "column": 14,
+      "path": "params.roughness",
+      "message": "-0.25 는 최솟값 0.0 보다 작다",
+      "hint": ""
+    }
+  ]
+}

@@ -93,6 +93,35 @@ ALICE_TEST(Diagnostic, ClosestMatchSuggestsTypo) {
     ALICE_CHECK_STR(ClosestMatch("xyzzy", fields), "");
 }
 
+ALICE_TEST(Diagnostic, ClosestMatchPruningKeepsTheSameAnswer) {
+    // ClosestMatch 는 거리를 재기 전에 하한으로 후보를 거른다(수만 개 파일을 후보로 받는다).
+    // 거르기가 답을 바꾸면 안 된다 — 거르지 않는 전수 비교와 같은 답(동점이면 앞의 것)이어야 한다.
+    auto naive = [](std::string_view name, const std::vector<std::string>& cands) {
+        const usize limit = std::max<usize>(1, name.size() / 3 + 1);
+        const std::string* best = nullptr;
+        usize bestDistance = limit + 1;
+        for (const std::string& c : cands) {
+            const usize d = EditDistance(name, c);
+            if (d < bestDistance) { bestDistance = d; best = &c; }
+        }
+        return (best && bestDistance <= limit) ? *best : std::string{};
+    };
+    const std::vector<std::string> cands{
+        "ac",                               // "ab" 와 치환 한 번 — 글자 수 차 합(2)은 하한이 아니다
+        "ba", "abc", "AB", "a", "",
+        "sounds/jump.sound.yaml", "sounds/Jump.sound.yaml", "sound/jump.sound.yaml",
+        "materials/steel.material.yaml", "materials/steal.material.yaml",
+        "meshes/plane.glb", "meshes/plane.vrm", "Assets/characters/guest.vrm",
+        "scenes/main.scene.yaml", "scenes/mian.scene.yaml", "텍스처/돌.png", "텍스처/물.png",
+    };
+    const std::vector<std::string> names{
+        "ab", "ca", "a", "abcd", "sounds/jupm.sound.yaml", "sounds/jump.sond.yaml", "materials/steel.mat.yaml",
+        "meshes/plane.gbl", "characters/guest", "scenes/main.scene.yml", "텍스처/돌.jpg", "zzzzzzzz",
+    };
+    for (const std::string& n : names) ALICE_CHECK_STR(ClosestMatch(n, cands), naive(n, cands));
+    ALICE_CHECK_STR(ClosestMatch("ab", {"ac"}), "ac");
+}
+
 ALICE_TEST(Diagnostic, JsonShapeIsStable) {
     Diagnostic d;
     d.severity = Severity::Error;

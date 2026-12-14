@@ -201,6 +201,40 @@ when: input.pressed
 when: input.pressed("Jump")
 ```
 
+## `asset.ref.missing`
+
+가리키는 애셋이 없다 (alice check --assets)
+
+형식만 맞는 경로는 통과해 버린다 — AI 가 지어낸 애셋 이름도 그렇다. 경로는 참조하는 문서의 폴더가 아니라 콘텐츠 루트(project.yaml 폴더 + contentRoot) 기준이다. 아직 없는 것이 맞으면 project.yaml 의 pendingAssets 에 적고, 그 PC 에만 있는 개인 모델이면 같은 맵에 fallback 을 둔다.
+
+```yaml
+# 이렇게 쓰면 안 된다
+# behaviors/jump.behavior.yaml 안에서
+sound: jump.sound.yaml
+
+# 이렇게 쓴다
+sound: sounds/jump.sound.yaml
+```
+
+## `asset.ref.cycle`
+
+불러오기 참조가 순환한다 (alice check --assets)
+
+preload·behaviors·materials 같은 스키마 필드는 문서를 불러올 때 따라간다. 고리가 있으면 불러오기가 끝나지 않는다. 동사 인자(scene.load 등)는 실행 중에 넘어가는 것이라 고리가 있어도 된다 — 그래서 순환 검사에서 빠진다.
+
+```yaml
+# 이렇게 쓰면 안 된다
+# a.scene.yaml
+preload: [scenes/b.scene.yaml]
+# b.scene.yaml
+preload: [scenes/a.scene.yaml]
+
+# 이렇게 쓴다
+# b 에서 a 로 가는 것은 실행 중 전환이다
+do:
+  - scene.load: { scene: scenes/a.scene.yaml }
+```
+
 ## `perf.budget.exceeded`
 
 존이 프레임 예산을 넘었다

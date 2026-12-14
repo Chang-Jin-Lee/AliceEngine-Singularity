@@ -1,0 +1,14 @@
+{
+  "input": "Expr/function_not_called.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.function_not_called",
+      "severity": "error",
+      "line": 6,
+      "column": 16,
+      "path": "rules[0].when",
+      "message": "'input.pressed' 는 함수다. 괄호가 필요하다",
+      "hint": "예) input.pressed(...)"
+    }
+  ]
+}

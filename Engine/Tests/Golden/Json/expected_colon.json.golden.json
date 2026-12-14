@@ -1,0 +1,14 @@
+{
+  "input": "Json/expected_colon.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.expected_colon",
+      "severity": "error",
+      "line": 2,
+      "column": 40,
+      "path": "",
+      "message": "키 'name' 뒤에 ':' 가 없다",
+      "hint": ""
+    }
+  ]
+}
