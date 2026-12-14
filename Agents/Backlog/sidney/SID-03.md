@@ -1,10 +1,10 @@
 # SID-03 · Scene 로더
 
 ```
-상태: 대기
+상태: 진행중
 크기: L
 선행: SID-02
-담당: -
+담당: Claude (hub, sidney/SID-03-scene-loader)
 ```
 
 ## 무엇을
