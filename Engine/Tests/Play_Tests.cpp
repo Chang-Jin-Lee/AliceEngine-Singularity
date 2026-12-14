@@ -524,7 +524,8 @@ ALICE_TEST(HushHonk, DesignTableFourInputs) {
         ALICE_CHECK_MSG(got.misses == c.expect.misses && got.hushes == c.expect.hushes && got.wakes == c.expect.wakes, tag);
         ALICE_CHECK_MSG(got.medal == c.expect.medal, tag);
         // '8.75초에 마지막 슬롯을 닫고 결과를 표시한다'
-        ALICE_CHECK_MSG(Num(*game, "songTick") * game->FixedDelta() * 1000 == 8750.0, tag + " t=" + Str(*game, "songMs"));
+        // 200Hz 라 1750틱 = 8750ms. 부동소수 곱 대신 틱 수(정수)로 비교한다.
+        ALICE_CHECK_MSG(Num(*game, "songTick") == 1750.0, tag + " songTick=" + Str(*game, "songTick"));
     }
 }
 
