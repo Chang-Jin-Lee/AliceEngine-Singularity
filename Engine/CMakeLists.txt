@@ -84,11 +84,13 @@ alice_module(Alice.Verbs
         Verbs/CoreVerbs.cpp
 )
 
-# ── Asset ── glTF/VRM 읽기. 플랫폼 무관(이미지 디코드는 렌더러 몫) ──────────────
+# ── Asset ── glTF/VRM 읽기 + 애셋 참조 해석. 플랫폼 무관(이미지 디코드는 렌더러 몫) ──
+# Verbs 에 의존하는 이유: 애셋 참조는 스키마 필드에도, 동사 인자(audio.play 의 sound)에도 있다.
+# 둘을 다 봐야 "check 는 통과했는데 실행하면 없다" 가 안 생긴다. 방향은 여전히 아래로만 흐른다.
 alice_module(Alice.Asset
     FOLDER "Engine"
-    DEPS Alice.Doc
-    SOURCES Asset/Gltf.h Asset/Gltf.cpp
+    DEPS Alice.Verbs
+    SOURCES Asset/Gltf.h Asset/Gltf.cpp Asset/AssetRef.h Asset/AssetRef.cpp
 )
 
 # ── Play ────────────────────────────────────────────────────────────────────

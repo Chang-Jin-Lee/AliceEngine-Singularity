@@ -1,7 +1,7 @@
 # SID-03 · Scene 로더
 
 ```
-상태: 리뷰
+상태: 완료
 크기: L
 선행: SID-02
 담당: Claude (hub, sidney/SID-03-scene-loader)

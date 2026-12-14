@@ -67,7 +67,12 @@ Task: SID-02"
 ## 표 갱신
 
 작업을 추가하거나 상태를 바꾸면 `Agents/README.md` 의 표도 맞춰야 합니다.
+표는 손으로 고치지 않습니다. 스크립트가 다시 씁니다.
 
 ```bash
-python Scripts/backlog.py --check    # 어긋났으면 알려준다
+python Scripts/backlog.py --write    # 표를 실제 상태로 다시 쓴다 — 상태 커밋에 같이 넣는다
+python Scripts/backlog.py --check    # 어긋났으면 1 (CI 와 verify 가 돌린다)
 ```
+
+`--check` 는 7일 넘게 `진행중` 인 작업을 경고합니다. 기간은 그 파일의 `상태:` 줄을
+마지막으로 바꾼 커밋의 작성 시각으로 잽니다. 경고일 뿐 실패시키지 않습니다.

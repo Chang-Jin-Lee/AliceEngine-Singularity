@@ -147,15 +147,18 @@ Seeho 는 여기에 더해 성능 회귀를 봅니다.
 
 ## 백로그 현황
 
-| 에이전트 | 대기 | 진행중 | 완료 |
-|---|---|---|---|
-| [Alice](Backlog/alice) | 2 | 0 | 3 |
-| [Sidney](Backlog/sidney) | 4 | 0 | 5 |
-| [Monday](Backlog/monday) | 5 | 0 | 3 |
-| [Chrono](Backlog/chrono) | 6 | 0 | 6 |
-| [Seeho](Backlog/seeho) | 3 | 0 | 2 |
+<!-- backlog:begin: python Scripts/backlog.py --write 가 만든다. 손으로 고치지 마십시오 -->
+| 에이전트 | 대기 | 진행중 | 리뷰 | 완료 |
+|---|---|---|---|---|
+| [Alice](Backlog/alice) | 1 | 0 | 0 | 4 |
+| [Sidney](Backlog/sidney) | 4 | 0 | 0 | 6 |
+| [Monday](Backlog/monday) | 6 | 0 | 0 | 3 |
+| [Chrono](Backlog/chrono) | 6 | 0 | 0 | 6 |
+| [Seeho](Backlog/seeho) | 3 | 0 | 0 | 4 |
+<!-- backlog:end -->
 
-> 이 표는 손으로 갱신합니다. 자동화는 [`SEE-03`](Backlog/seeho/SEE-03.md) 에 있습니다.
+> 이 표는 `python Scripts/backlog.py --write` 가 각 작업 문서의 `상태:` 를 세어 만듭니다.
+> 손으로 고치지 마십시오. CI 와 `verify` 가 `--check` 로 어긋남을 잡습니다.
 
 ALI-02와 ALI-05는 PR #1, #2 병합 완료 (2026-09-09).
 SID-02와 CHR-10은 PR #3, #4를 거쳐 main에 병합되었다 (2026-09-14).

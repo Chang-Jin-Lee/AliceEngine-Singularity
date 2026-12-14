@@ -390,6 +390,12 @@ bool CheckFormat(TextFormat format, std::string_view text, std::string& outReaso
                 outReason = "절대 경로를 쓸 수 없다. 프로젝트 루트 기준 상대 경로를 쓰라";
                 return false;
             }
+            // 'C:/…' 는 Windows 의 절대 경로다. ':' 는 Windows 파일 이름에 쓸 수 없는 글자라
+            // 어디에 있든 다른 플랫폼에서 만든 경로가 Windows 에서 깨진다.
+            if (text.find(':') != std::string_view::npos) {
+                outReason = "':' 를 쓸 수 없다. 'C:/…' 같은 드라이브 경로 대신 프로젝트 루트 기준 상대 경로를 쓰라";
+                return false;
+            }
             if (text.find("..") != std::string_view::npos) {
                 outReason = "'..' 로 프로젝트 밖을 가리킬 수 없다";
                 return false;

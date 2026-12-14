@@ -2,6 +2,7 @@
 // 문서를 다루는 명령들: check / fmt / convert / new
 #include "Commands.h"
 
+#include "Asset/AssetRef.h"
 #include "Doc/Document.h"
 #include "Doc/Writer.h"
 #include "Foundation/FileSystem.h"
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <memory>
 
 namespace alice::cli {
 namespace {
@@ -52,7 +54,8 @@ struct FileReport {
     bool Ok() const { return parsed && !diagnostics.HasErrors(); }
 };
 
-FileReport CheckOne(const std::string& path, bool skipSemantics) {
+/// assets 가 있으면(--assets) 구조·동사 검사를 통과한 문서의 애셋 참조가 실재하는지도 본다.
+FileReport CheckOne(const std::string& path, bool skipSemantics, asset::AssetRefChecker* assets) {
     ALICE_PROFILE_ZONE("cli.check.file");
 
     FileReport report;
@@ -101,6 +104,9 @@ FileReport CheckOne(const std::string& path, bool skipSemantics) {
         verbs::CheckDocumentSemantics(document.root, verbs::VerbRegistry::Global(),
                                       schemas, report.diagnostics, path);
     }
+
+    // 3단계: 애셋 참조의 실재(--assets). 파일시스템을 훑으므로 켤 때만 한다.
+    if (assets && !report.diagnostics.HasErrors()) assets->CheckDocument(path, document, report.diagnostics);
 
     report.diagnostics.SetFileIfEmpty(path);
     report.diagnostics.AttachSnippets(document.text);
@@ -232,6 +238,10 @@ int RunCheck(const Args& args) {
     }
 
     const bool skipSemantics = args.Has("no-semantics");
+    std::unique_ptr<asset::AssetRefChecker> assets;
+    if (args.Has("assets")) {
+        assets = std::make_unique<asset::AssetRefChecker>(schema::Registry::Global(), verbs::VerbRegistry::Global());
+    }
     Stopwatch sw;
 
     std::vector<FileReport> reports;
@@ -240,10 +250,29 @@ int RunCheck(const Args& args) {
     usize warnings = 0;
 
     for (const std::string& file : files) {
-        FileReport report = CheckOne(file, skipSemantics);
+        FileReport report = CheckOne(file, skipSemantics, assets.get());
         errors   += report.diagnostics.ErrorCount();
         warnings += report.diagnostics.WarningCount();
         reports.push_back(std::move(report));
+    }
+
+    // 순환은 문서 하나로는 안 보인다. 다 읽은 뒤 한 번 찾고, 고리를 닫는 참조가 있는 문서의 보고에 붙인다.
+    if (assets) {
+        DiagnosticBag cycles;
+        assets->CheckCycles(cycles);
+        for (const Diagnostic& d : cycles.Items()) {
+            auto it = std::find_if(reports.begin(), reports.end(), [&](const FileReport& r) { return r.path == d.file; });
+            if (it == reports.end()) {
+                FileReport extra;
+                extra.path = d.file;
+                extra.parsed = true;
+                reports.push_back(std::move(extra));
+                it = reports.end() - 1;
+            }
+            it->diagnostics.Add(d);
+            if (d.severity == Severity::Error) ++errors;
+            if (d.severity == Severity::Warning) ++warnings;
+        }
     }
 
     const f64 elapsedMs = sw.ElapsedMillis();
