@@ -27,6 +27,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge  # noqa: E402  (같은 폴더)
 
+for _s in (sys.stdout, sys.stderr):   # 예약 작업·cp949 콘솔에서 로그 출력이 죽지 않게
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 STATE = Path(os.environ.get("ALICE_AUTOPILOT_HOME", r"C:\AliceForge\autopilot"))
 STRIP = ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY")
 LIMIT_RE = re.compile(r"(usage|weekly|daily|session|rate) limit|limit reached|hit your \w* ?limit|\b429\b|overloaded", re.I)
@@ -214,7 +220,11 @@ def worktree(task: str, branch: str) -> Path:
 
 def sh(cmd: list[str], cwd: Path, timeout: int = 3600) -> tuple[int, str]:
     p = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=timeout)
-    return p.returncode, ((p.stdout or b"") + (p.stderr or b"")).decode("utf-8", "replace")
+    raw = (p.stdout or b"") + (p.stderr or b"")
+    try:
+        return p.returncode, raw.decode("utf-8")
+    except UnicodeDecodeError:   # MSVC 진단은 cp949 로 나온다
+        return p.returncode, raw.decode("cp949", "replace")
 
 
 def gates(wt: Path, test_filter: str) -> tuple[bool, str]:
