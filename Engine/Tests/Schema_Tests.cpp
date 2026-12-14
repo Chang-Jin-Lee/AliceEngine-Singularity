@@ -209,6 +209,10 @@ ALICE_TEST(SchemaFormat, AssetPathRules) {
     ALICE_CHECK(reason.find("슬래시") != std::string::npos);
     ALICE_CHECK(!CheckFormat(TextFormat::AssetPath, "/abs/path", reason));
     ALICE_CHECK(!CheckFormat(TextFormat::AssetPath, "../outside", reason));
+    // Windows 절대 경로도 절대 경로다. 앞의 '/' 만 보면 이것이 통과한다.
+    ALICE_CHECK(!CheckFormat(TextFormat::AssetPath, "C:/Users/me/model.glb", reason));
+    ALICE_CHECK(reason.find("드라이브") != std::string::npos);
+    ALICE_CHECK(!CheckFormat(TextFormat::AssetPath, "d:model.glb", reason));
 }
 
 ALICE_TEST(SchemaFormat, ColorHexRules) {

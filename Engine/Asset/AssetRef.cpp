@@ -189,6 +189,18 @@ std::map<std::string, std::string> ExpandLocalAssets(const doc::Value& root) {
 
 // ── 해석 ────────────────────────────────────────────────────────────────────
 
+bool IsContentRelativeRef(std::string_view ref) noexcept {
+    if (ref.empty() || ref.front() == '/') return false;
+    if (ref.find('\\') != std::string_view::npos || ref.find(':') != std::string_view::npos) return false;
+    for (usize start = 0; start <= ref.size();) {
+        const usize slash = ref.find('/', start);
+        const usize end = slash == std::string_view::npos ? ref.size() : slash;
+        if (ref.substr(start, end - start) == "..") return false;
+        start = end + 1;
+    }
+    return true;
+}
+
 const char* ToString(AssetSource source) noexcept {
     switch (source) {
         case AssetSource::Missing: return "missing";
@@ -200,6 +212,10 @@ const char* ToString(AssetSource source) noexcept {
 }
 
 ResolvedAsset ResolveAssetRef(std::string_view ref, const AssetRoots& roots, const AssetUsable& usable) {
+    // 콘텐츠 루트를 벗어나는 참조는 풀지 않는다. 스키마의 asset-path 형식 검사가 먼저 막지만, 이 함수는
+    // 검증을 거치지 않은 입력(에디터·도구·후속 호출자)도 받는다. 루트가 비어 있으면 Join 이 'C:/…', '/…' 를
+    // 그대로 돌려주므로, 기준점 규칙은 호출자가 아니라 여기서 지킨다.
+    if (!IsContentRelativeRef(ref)) return {};
     auto ok = [&](const std::string& path, AssetSource source) {
         return usable ? usable(path, source) : fs::IsFile(path);
     };
@@ -240,6 +256,7 @@ struct AssetRefChecker::Impl {
         std::set<std::string>              pending;
         std::set<std::string>              files;         ///< 콘텐츠 루트 기준, 대소문자 그대로
         std::vector<std::string>           fileList;      ///< 제안 후보(정렬됨)
+        std::vector<std::string>           fileNames;     ///< fileList 의 파일 이름만, 같은 순서. 한 번만 만든다
         std::vector<std::string>           logicalNames;  ///< 공개 모델 이름 + LocalAssets 의 키
     };
 
@@ -295,6 +312,8 @@ struct AssetRefChecker::Impl {
             }
         }
         std::sort(p.fileList.begin(), p.fileList.end());
+        p.fileNames.reserve(p.fileList.size());
+        for (const std::string& f : p.fileList) p.fileNames.push_back(fs::FileName(f));
         for (const auto& [k, _] : p.local) p.logicalNames.push_back(k);
         return &p;
     }
@@ -342,13 +361,10 @@ struct AssetRefChecker::Impl {
         }
         if (logical) return ClosestMatch(ref, p.logicalNames);
         if (std::string near = ClosestMatch(ref, p.fileList); !near.empty()) return near;
-        std::vector<std::string> names;
-        names.reserve(p.fileList.size());
-        for (const std::string& f : p.fileList) names.push_back(fs::FileName(f));
-        const std::string nearName = ClosestMatch(fs::FileName(ref), names);
+        const std::string nearName = ClosestMatch(fs::FileName(ref), p.fileNames);
         if (nearName.empty()) return {};
-        for (const std::string& f : p.fileList) {
-            if (fs::FileName(f) == nearName) return f;
+        for (usize i = 0; i < p.fileNames.size(); ++i) {
+            if (p.fileNames[i] == nearName) return p.fileList[i];
         }
         return {};
     }

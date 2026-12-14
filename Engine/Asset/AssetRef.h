@@ -83,8 +83,12 @@ struct ResolvedAsset {
     explicit operator bool() const noexcept { return source != AssetSource::Missing; }
 };
 
+/// 참조가 콘텐츠 루트 안을 가리키는 상대 표기인가. 절대 경로('/…', 'C:/…'), 역슬래시, ':', '..' 조각이면 false.
+/// 스키마의 asset-path 형식 규칙은 이보다 엄격하다('..' 를 어디서든 막는다). ResolveAssetRef 는 false 인 참조를 풀지 않는다.
+bool IsContentRelativeRef(std::string_view ref) noexcept;
+
 /// 참조 하나를 파일로 푼다. 순서는 파일 머리의 1) → 2) → 3) 이고 처음 쓸 수 있는 것이 이긴다.
-/// usable 을 비우면 "파일이 있는가" 만 본다.
+/// usable 을 비우면 "파일이 있는가" 만 본다. 콘텐츠 루트를 벗어나는 참조는 Missing 이다.
 ResolvedAsset ResolveAssetRef(std::string_view ref, const AssetRoots& roots, const AssetUsable& usable = {});
 
 // ── 문서 안의 참조 ──────────────────────────────────────────────────────────

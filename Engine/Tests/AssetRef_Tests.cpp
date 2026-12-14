@@ -29,6 +29,11 @@ std::string U8(const std::filesystem::path& p) {
     return std::string(reinterpret_cast<const char*>(u.data()), u.size());
 }
 
+/// UTF-8 문자열 → path. MSVC 의 path(std::string) 은 ANSI 코드 페이지로 읽어 한글 이름을 깨뜨린다.
+std::filesystem::path FromU8(const std::string& s) {
+    return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(s.data()), s.size()));
+}
+
 /// 임시 폴더에 프로젝트 하나. root 는 "Games/" 자리(LocalAssets.yaml 이 놓이는 곳), dir 은 프로젝트 폴더.
 struct TempProject {
     std::filesystem::path root;
@@ -48,19 +53,19 @@ struct TempProject {
         std::filesystem::remove_all(root, ec);
     }
     void Write(const std::string& rel, const std::string& text) const {
-        std::filesystem::create_directories((dir / rel).parent_path());
-        ALICE_ASSERT(fs::WriteTextFile(U8(dir / rel), text).IsOk(), "fixture");
+        std::filesystem::create_directories((dir / FromU8(rel)).parent_path());
+        ALICE_ASSERT(fs::WriteTextFile(U8(dir / FromU8(rel)), text).IsOk(), "fixture");
     }
     /// 머리글만 있는 GLB. 검사기와 실행기가 보는 것은 머리글뿐이다.
     void WriteGlb(const std::string& rel) const {
-        std::filesystem::create_directories((dir / rel).parent_path());
+        std::filesystem::create_directories((dir / FromU8(rel)).parent_path());
         const std::vector<u8> h = {'g', 'l', 'T', 'F', 2, 0, 0, 0, 12, 0, 0, 0};
-        ALICE_ASSERT(fs::WriteBinaryFile(U8(dir / rel), h).IsOk(), "fixture");
+        ALICE_ASSERT(fs::WriteBinaryFile(U8(dir / FromU8(rel)), h).IsOk(), "fixture");
     }
     void WriteLocalAssets(const std::string& text) const {
         ALICE_ASSERT(fs::WriteTextFile(U8(root / "LocalAssets.yaml"), text).IsOk(), "fixture");
     }
-    std::string Path(const std::string& rel = {}) const { return U8(rel.empty() ? dir : dir / rel); }
+    std::string Path(const std::string& rel = {}) const { return U8(rel.empty() ? dir : dir / FromU8(rel)); }
     std::string RootPath() const { return U8(root); }
 };
 
@@ -174,6 +179,31 @@ ALICE_TEST(AssetRef, ResolveOrderIsFileThenLocalThenPublic) {
     ALICE_CHECK(r.source == asset::AssetSource::Direct);
 
     ALICE_CHECK(!asset::ResolveAssetRef("characters/nobody", roots));
+}
+
+ALICE_TEST(AssetRef, ResolveNeverLeavesTheContentRoot) {
+    // 해석 함수는 검증 안 된 입력도 받는다(에디터·도구). 콘텐츠 루트 밖의 실재 파일이라도 풀지 않는다.
+    TempProject p;
+    ALICE_ASSERT(fs::WriteBinaryFile(U8(p.root / "secret.glb"), {'g', 'l', 'T', 'F', 2, 0, 0, 0, 12, 0, 0, 0}).IsOk(),
+                 "fixture");
+    const std::string outside = U8(p.root / "secret.glb");
+    ALICE_REQUIRE(fs::IsFile(outside));
+    asset::AssetRoots roots{p.Path(), nullptr};
+    ALICE_CHECK(!asset::ResolveAssetRef("../secret.glb", roots));
+    ALICE_CHECK(!asset::ResolveAssetRef("Assets/../../secret.glb", roots));
+    // 루트가 비면 Join 이 절대 경로를 그대로 돌려준다 — 그래도 풀지 않는다.
+    asset::AssetRoots bare{"", nullptr};
+    ALICE_CHECK_MSG(!asset::ResolveAssetRef(outside, bare), outside);
+
+    ALICE_CHECK(asset::IsContentRelativeRef("meshes/plane.glb"));
+    ALICE_CHECK(asset::IsContentRelativeRef("characters/guest"));
+    ALICE_CHECK(asset::IsContentRelativeRef("a..b/c.yaml"));   // '..' 조각이 아니다
+    ALICE_CHECK(!asset::IsContentRelativeRef(""));
+    ALICE_CHECK(!asset::IsContentRelativeRef("/etc/model.glb"));
+    ALICE_CHECK(!asset::IsContentRelativeRef("C:/Users/me/model.glb"));
+    ALICE_CHECK(!asset::IsContentRelativeRef("meshes\\plane.glb"));
+    ALICE_CHECK(!asset::IsContentRelativeRef(".."));
+    ALICE_CHECK(!asset::IsContentRelativeRef("a/../../b.glb"));
 }
 
 // ── 문서 안의 참조 ──────────────────────────────────────────────────────────
@@ -362,6 +392,35 @@ ALICE_TEST(AssetRefCheck, SelfPreloadIsACycle) {
     p.Write("scenes/main.scene.yaml", std::string(kScene) + "preload: [scenes/main.scene.yaml]\n");
     const DiagnosticBag bag = CheckTree(p.Path());
     ALICE_CHECK_EQ(Count(bag, "asset.ref.cycle"), 1u);
+}
+
+ALICE_TEST(AssetRefCheck, DiamondIsNotACycle) {
+    // a → b → d, a → c → d. d 에 두 번 닿지만 고리는 없다. "이미 본 문서" 와 "지금 경로 위의 문서" 를
+    // 하나로 다루면 두 번째 길에서 d 를 고리로 오인한다.
+    TempProject p;
+    p.Write("scenes/a.scene.yaml", std::string(kScene) + "preload: [scenes/b.scene.yaml, scenes/c.scene.yaml]\n");
+    p.Write("scenes/b.scene.yaml", std::string(kScene) + "preload: [scenes/d.scene.yaml]\n");
+    p.Write("scenes/c.scene.yaml", std::string(kScene) + "preload: [scenes/d.scene.yaml]\n");
+    p.Write("scenes/d.scene.yaml", kScene);
+    p.Write("scenes/main.scene.yaml", std::string(kScene) + "preload: [scenes/a.scene.yaml, scenes/d.scene.yaml]\n");
+    const DiagnosticBag bag = CheckTree(p.Path());
+    ALICE_CHECK_MSG(bag.Empty(), bag.ToPretty());
+}
+
+ALICE_TEST(AssetRefCheck, KoreanPathsResolveAndSuggest) {
+    // 한글 폴더·파일 이름. Windows 에서 path(std::string) 은 ANSI 로 읽혀 한글이 깨진다 — 해석·정규화·
+    // 목록이 전부 UTF-8 로 같은 문자열을 내야 있는 파일을 있다고 하고, 오타에 실재 이름을 제안한다.
+    TempProject p;
+    p.Write("장면/보조.scene.yaml", kScene);
+    p.Write("scenes/main.scene.yaml", std::string(kScene) + "preload: [장면/보조.scene.yaml]\n");
+    DiagnosticBag bag = CheckTree(p.Path());
+    ALICE_CHECK_MSG(bag.Empty(), bag.ToPretty());
+
+    p.Write("scenes/main.scene.yaml", std::string(kScene) + "preload: [장면/보죠.scene.yaml]\n");
+    bag = CheckTree(p.Path());
+    const Diagnostic* d = First(bag, "asset.ref.missing");
+    ALICE_REQUIRE_MSG(d != nullptr, bag.ToPretty());
+    ALICE_CHECK_MSG(d->hint.find("'장면/보조.scene.yaml'") != std::string::npos, d->hint);
 }
 
 ALICE_TEST(AssetRefCheck, CycleThroughAnUncheckedDocumentIsFound) {
