@@ -272,7 +272,10 @@ int main() {
         const auto now = std::chrono::steady_clock::now();
         accumulator += std::chrono::duration<f64>(now - last).count();
         last = now;
-        accumulator = std::min(accumulator, dt * 8);   // 창을 끌다 멈춘 뒤 몰아치지 않게
+        // 창을 끌다 멈춘 뒤 몰아치지 않게. 상한은 틱 수가 아니라 시간(0.1초 이상)이다 —
+        // 200Hz 리듬 게임에서 8틱(40ms)으로 자르면 프레임 하나만 늦어도 곡 시계가 느려진다.
+        accumulator = std::min(accumulator, std::max(dt * 8, 0.1));
+        game->SetFocused(g_win.focused);
         const std::set<std::string> held = HeldActions(*game);
         while (accumulator >= dt) {
             game->Tick(held);

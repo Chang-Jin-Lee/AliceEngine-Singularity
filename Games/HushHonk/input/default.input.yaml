@@ -1,0 +1,20 @@
+# 경적 버튼은 여러 개지만 하나의 행동(Honk)으로 합쳐진다. 모두 뗀 상태에서 누른 순간만 판정한다.
+schema: alice/input/1
+name: HushHonk
+actions:
+  - name: Honk
+    type: button
+    bindings:
+      - key.space
+      - mouse.left
+      - gamepad.a
+  - name: Start
+    type: button
+    bindings:
+      - key.enter
+      - gamepad.a
+  - name: Pause
+    type: button
+    bindings:
+      - key.escape
+      - gamepad.menu

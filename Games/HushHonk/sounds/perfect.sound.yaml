@@ -1,0 +1,10 @@
+# 합성 효과음 — 파일 애셋 없이 엔진이 만든다. 정박: 위로 올라가는 반짝임
+schema: alice/sound/1
+name: Perfect
+bus: sfx
+variations:
+  - synth:
+      wave: triangle
+      freq: [880, 1320]
+      duration: 0.12
+      volume: 0.4

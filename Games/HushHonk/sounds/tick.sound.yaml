@@ -1,0 +1,10 @@
+# 합성 효과음 — 파일 애셋 없이 엔진이 만든다. 박자음: 짧고 높은 딸깍
+schema: alice/sound/1
+name: Tick
+bus: sfx
+variations:
+  - synth:
+      wave: sine
+      freq: [1400, 1400]
+      duration: 0.03
+      volume: 0.25

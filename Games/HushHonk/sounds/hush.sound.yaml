@@ -1,0 +1,10 @@
+# 합성 효과음 — 파일 애셋 없이 엔진이 만든다. 쉿: 고양이의 작은 숨소리
+schema: alice/sound/1
+name: Hush
+bus: sfx
+variations:
+  - synth:
+      wave: noise
+      freq: [600, 300]
+      duration: 0.18
+      volume: 0.12

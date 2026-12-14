@@ -105,7 +105,20 @@ struct ActorRt {
 
     Bind bind;
     usize parent = static_cast<usize>(-1);
+    // repeat: 표의 몇째 행으로 펼쳐진 액터인지(자식도 물려받는다). -1 이면 펼친 것이 아니다.
+    i64 row = -1;
+    std::string repeatTable;
 };
+
+/// 식이 부르는 함수 이름을 모은다. CollectNames 는 호출 대상 이름을 건너뛰므로 따로 본다.
+void CollectCalls(const Expr& e, std::set<std::string>& out) {
+    if (e.kind == ExprKind::Call && !e.children.empty() && e.children[0]) {
+        const std::string q = e.children[0]->QualifiedName();
+        if (!q.empty()) out.insert(q);
+    }
+    for (const ExprPtr& c : e.children)
+        if (c) CollectCalls(*c, out);
+}
 
 Vec3 ReadVec3(const Value* v, Vec3 fallback) {
     if (!v || !v->IsSeq() || v->Size() != 3) return fallback;
@@ -161,6 +174,7 @@ struct Game::Impl {
 
     std::vector<InputActionInfo> inputs;
     std::set<std::string> held, prevHeld;
+    bool focused = true;
 
     std::map<std::string, Value, std::less<>> vars;          ///< 전역 상태(모든 behavior 의 variables)
     std::map<std::string, Value, std::less<>> derived;       ///< 이번 틱의 derive 결과
@@ -177,17 +191,35 @@ struct Game::Impl {
     // ── 평가 환경 ──
     class Env : public IEvalEnv {
     public:
-        explicit Env(const Impl& g) : m_g(g) {}
+        /// actor 가 repeat 로 펼친 액터(또는 그 자식)면 repeat.index / repeat.get 을 읽을 수 있다.
+        explicit Env(const Impl& g, const ActorRt* actor = nullptr) : m_g(g), m_actor(actor) {}
         bool Read(std::string_view n, Value& out) const override {
             if (auto it = m_g.derived.find(n); it != m_g.derived.end()) { out = it->second; return true; }
             if (auto it = m_g.vars.find(n); it != m_g.vars.end()) { out = it->second; return true; }
             if (n == "time.delta") { out = Value{m_g.dt}; return true; }
             if (n == "time.now")   { out = Value{static_cast<f64>(m_g.tick) * m_g.dt}; return true; }
             if (n == "time.frame") { out = Value{static_cast<f64>(m_g.tick)}; return true; }
+            if (n == "app.focused") { out = Value{m_g.focused}; return true; }
+            if (n == "repeat.index" && m_actor && m_actor->row >= 0) {
+                out = Value{static_cast<f64>(m_actor->row)};
+                return true;
+            }
             return false;
         }
         bool Call(std::string_view n, std::span<const Value> a, Value& out,
                   std::string& error) const override {
+            if (n == "repeat.get") {
+                if (!m_actor || m_actor->row < 0) {
+                    error = "repeat.get 은 repeat 로 펼친 액터(와 그 자식)의 식에서만 부를 수 있다";
+                    return false;
+                }
+                if (a.size() != 1 || !a[0].IsString()) {
+                    error = "열 이름 문자열 하나를 받는다. 예) repeat.get(\"ms\")";
+                    return false;
+                }
+                const Value args[3] = {Value{m_actor->repeatTable}, Value{static_cast<f64>(m_actor->row)}, a[0]};
+                return Call("table.get", args, out, error);
+            }
             auto actionArg = [&](std::string& act) {
                 if (a.size() != 1 || !a[0].IsString()) {
                     error = "행동 이름 문자열 하나를 받는다. 예) input.held(\"Drive\")";
@@ -246,6 +278,7 @@ struct Game::Impl {
         }
     private:
         const Impl& m_g;
+        const ActorRt* m_actor;
     };
 
     void Report(const CompiledExpr& ce, const Diagnostic& d) {
@@ -258,18 +291,18 @@ struct Game::Impl {
         ALICE_LOG_ERROR("play", "play.eval.failed").Msg(d.message).F("file", ce.file).F("expr", ce.text);
     }
 
-    bool Eval(const CompiledExpr& ce, Value& out) {
+    bool Eval(const CompiledExpr& ce, Value& out, const ActorRt* actor = nullptr) {
         if (!ce.expr) return false;
-        Env env(*this);
+        Env env(*this, actor);
         Result<Value> r = Evaluate(*ce.expr, env);
         if (!r) { Report(ce, r.Error()); return false; }
         out = std::move(r.Value());
         return true;
     }
 
-    f64 EvalNumber(const CompiledExpr& ce, f64 fallback) {
+    f64 EvalNumber(const CompiledExpr& ce, f64 fallback, const ActorRt* actor = nullptr) {
         Value v;
-        if (!Eval(ce, v)) return fallback;
+        if (!Eval(ce, v, actor)) return fallback;
         return v.IsNumber() ? v.AsFloat() : (Truthy(v) ? 1.0 : 0.0);
     }
 
@@ -339,19 +372,19 @@ struct Game::Impl {
         }
     }
 
-    Vec3 EvalVec3(const CompiledExpr (&e)[3], Vec3 base) {
+    Vec3 EvalVec3(const CompiledExpr (&e)[3], Vec3 base, const ActorRt* actor = nullptr) {
         f64 c[3] = {base.x, base.y, base.z};
         for (int i = 0; i < 3; ++i)
-            if (e[i].expr) c[i] = EvalNumber(e[i], c[i]);
+            if (e[i].expr) c[i] = EvalNumber(e[i], c[i], actor);
         return {static_cast<float>(c[0]), static_cast<float>(c[1]), static_cast<float>(c[2])};
     }
 
-    std::string RenderText(const std::vector<TextPart>& parts) {
+    std::string RenderText(const std::vector<TextPart>& parts, const ActorRt* actor = nullptr) {
         std::string out;
         for (const TextPart& p : parts) {
             if (!p.expr.expr) { out += p.literal; continue; }
             Value v;
-            if (!Eval(p.expr, v)) { out += "?"; continue; }
+            if (!Eval(p.expr, v, actor)) { out += "?"; continue; }
             out += (v.IsNumber() && !p.format.empty()) ? FormatNumber(v.AsFloat(), p.format)
                                                         : ToDisplay(v);
         }
@@ -393,6 +426,9 @@ public:
         const std::string scenePath = fs::Join(m_contentRoot, project.root["startScene"].AsString());
         if (!LoadChecked(scenePath, "alice/scene/1", scene)) return false;
         if (const Value* actors = scene.root.Find("actors")) {
+            // behavior(표 포함)를 먼저 전부 읽는다. repeat 는 액터를 읽는 순간 표의 행 수를 알아야 한다.
+            // 읽는 순서는 LoadActor 와 같은 전위 순회라 규칙 순서는 그대로다.
+            PreloadBehaviors(*actors);
             for (usize i = 0; i < actors->Size(); ++i) LoadActor(actors->At(i), scenePath, static_cast<usize>(-1));
         }
         ApplyFallbacks();
@@ -443,8 +479,19 @@ private:
         ce.file = file;
         ce.mark = v.mark;
         ce.text = v.IsString() ? v.AsString() : v.ToScalarText();
+        // repeat 로 펼친 액터는 같은 자리의 식을 행 수만큼 다시 읽는다. 한 번만 파싱하고(진단도 한 번),
+        // AST 는 공유한다 — 평가는 부작용이 없다.
+        const std::string key = Fmt("{}:{}:{}:{}", file, v.mark.line, v.mark.column, ce.text);
+        if (auto it = m_compiled.find(key); it != m_compiled.end()) return it->second;
+        ce = CompileUncached(ce, v.mark);
+        m_compiled.emplace(key, ce);
+        return ce;
+    }
+
+    CompiledExpr CompileUncached(CompiledExpr ce, const Mark& mark) {
+        const std::string& file = ce.file;
         DiagnosticBag local;
-        if (!verbs::ParseExpression(ce.text, ce.expr, local, v.mark)) {
+        if (!verbs::ParseExpression(ce.text, ce.expr, local, mark)) {
             for (Diagnostic d : local.Items()) {
                 if (d.file.empty()) d.file = file;
                 m_diags.Add(d);
@@ -468,10 +515,64 @@ private:
         }
     }
 
-    void LoadActor(const Value& a, const std::string& file, usize parent) {
+    void PreloadBehaviors(const Value& actors) {
+        for (usize i = 0; i < actors.Size(); ++i) {
+            const Value& a = actors.At(i);
+            if (const Value* bs = a.Find("behaviors")) {
+                for (usize j = 0; j < bs->Size(); ++j) LoadBehavior(fs::Join(m_contentRoot, bs->At(j).AsString()));
+            }
+            if (const Value* ch = a.Find("children")) PreloadBehaviors(*ch);
+        }
+    }
+
+    /// repeat: "표" 가 있으면 그 표의 행마다 이 액터(와 자식)를 하나씩 펼친다. 식에서 repeat.index 로
+    /// 몇째 행인지, repeat.get("열") 로 그 행의 값을 읽는다. 행 수는 불러올 때 정해진다(표는 고정 데이터).
+    void LoadActor(const Value& a, const std::string& file, usize parent, i64 row = -1,
+                   const std::string& repeatTable = {}) {
+        const Value* rep = a.Find("repeat");
+        if (!rep) {
+            LoadActorOne(a, file, parent, row, repeatTable, a["name"].AsString());
+            return;
+        }
+        const std::string table = rep->AsString();
+        if (row >= 0) {
+            if (row > 0) return;   // 바깥 행마다 같은 실수를 되풀이해 알리지 않는다
+            Diagnostic& d = m_diags.Error("play.repeat.nested",
+                                          Fmt("'{}' 는 이미 '{}' 로 펼친 액터 안에서 다시 repeat 한다",
+                                              a["name"].AsString(), repeatTable));
+            d.file = file;
+            d.mark = rep->mark;
+            d.hint = "repeat.index 가 어느 표의 행인지 모호해진다. 바깥 repeat 하나만 두고, "
+                     "안쪽은 repeat.get 으로 같은 행의 다른 열을 읽어라";
+            return;
+        }
+        auto it = m_g.tables.find(table);
+        if (it == m_g.tables.end() || !it->second.IsSeq()) {
+            Diagnostic& d = m_diags.Error("play.repeat.unknown_table",
+                                          Fmt("'{}' 의 repeat 표 '{}' 가 behavior tables 에 없다",
+                                              a["name"].AsString(), table));
+            d.file = file;
+            d.mark = rep->mark;
+            std::vector<std::string> names;
+            for (const auto& [k, _] : m_g.tables) names.push_back(k);
+            const std::string close = ClosestMatch(table, names);
+            d.hint = close.empty() ? "씬의 behavior 문서 tables 에 '이름: [행, ...]' 으로 표를 선언하라"
+                                   : Fmt("'{}' 을(를) 뜻했는가?", close);
+            return;
+        }
+        for (usize r = 0; r < it->second.Size(); ++r) {
+            LoadActorOne(a, file, parent, static_cast<i64>(r), table,
+                         Fmt("{}[{}]", a["name"].AsString(), static_cast<u64>(r)));
+        }
+    }
+
+    void LoadActorOne(const Value& a, const std::string& file, usize parent, i64 row,
+                      const std::string& repeatTable, std::string name) {
         ActorRt rt;
-        rt.name = a["name"].AsString();
+        rt.name = std::move(name);
         rt.parent = parent;
+        rt.row = row;
+        rt.repeatTable = repeatTable;
         rt.active = a.Has("active") ? a["active"].AsBool(true) : true;
         if (const Value* t = a.Find("transform")) {
             rt.position = ReadVec3(t->Find("position"), rt.position);
@@ -514,7 +615,7 @@ private:
         const usize index = m_g.actors.size();
         m_g.actors.push_back(std::move(rt));
         if (const Value* ch = a.Find("children")) {
-            for (usize i = 0; i < ch->Size(); ++i) LoadActor(ch->At(i), file, index);
+            for (usize i = 0; i < ch->Size(); ++i) LoadActor(ch->At(i), file, index, row, repeatTable);
         }
     }
 
@@ -771,16 +872,32 @@ private:
     /// 모든 식(규칙·derive·bind·text)이 읽는 이름이 실제로 있는지. 정적 검사기는 behavior 문서만 보므로
     /// 씬의 bind/text 식 오타는 여기서만 잡힌다. 안 잡으면 실행 중에 물체가 조용히 사라진다.
     void CheckNames() {
-        std::set<std::string, std::less<>> known = {"time.delta", "time.now", "time.frame", "math.pi"};
+        std::set<std::string, std::less<>> known = {"time.delta", "time.now", "time.frame", "math.pi", "app.focused"};
         for (const auto& [k, _] : m_g.vars) known.insert(k);
         for (const DeriveEntry& d : m_g.derive) known.insert(d.name);
         const std::vector<std::string> candidates(known.begin(), known.end());
-        auto check = [&](const CompiledExpr& ce) {
+        std::set<std::string> reported;   // repeat 로 펼친 액터는 같은 식을 여러 번 갖는다 — 한 번만 알린다
+        auto check = [&](const CompiledExpr& ce, bool inRepeat = false) {
             if (!ce.expr) return;
             std::set<std::string> names;
             CollectNames(*ce.expr, names);
+            std::set<std::string> calls;
+            CollectCalls(*ce.expr, calls);
+            if (calls.count("repeat.get")) names.insert("repeat.get");
             for (const std::string& n : names) {
+                if (n == "repeat.index" || n == "repeat.get") {
+                    if (inRepeat) continue;
+                    if (!reported.insert(Fmt("{}:{}:{}:{}", ce.file, ce.mark.line, ce.mark.column, n)).second) continue;
+                    Diagnostic& d = m_diags.Error("play.repeat.outside",
+                                                  Fmt("'{}' 는 repeat 로 펼친 액터 밖에서 읽을 수 없다 (식: {})", n, ce.text));
+                    d.file = ce.file;
+                    d.mark = ce.mark;
+                    d.hint = "그 액터(또는 조상)에 repeat: <표 이름> 을 붙여라. behavior 의 규칙·derive 에서는 "
+                             "table.get(\"표\", 행, \"열\") 로 읽는다";
+                    continue;
+                }
                 if (known.count(n)) continue;
+                if (!reported.insert(Fmt("{}:{}:{}:{}", ce.file, ce.mark.line, ce.mark.column, n)).second) continue;
                 Diagnostic& d = m_diags.Error("play.name.unknown", Fmt("'{}' 라는 값이 없다 (식: {})", n, ce.text));
                 d.file = ce.file;
                 d.mark = ce.mark;
@@ -796,15 +913,16 @@ private:
         }
         for (const DeriveEntry& d : m_g.derive) check(d.expr);
         for (const ActorRt& a : m_g.actors) {
+            const bool rep = a.row >= 0;
             for (int i = 0; i < 3; ++i) {
-                check(a.bind.position[i]);
-                check(a.bind.rotation[i]);
-                check(a.bind.scale[i]);
-                check(a.bind.target[i]);
+                check(a.bind.position[i], rep);
+                check(a.bind.rotation[i], rep);
+                check(a.bind.scale[i], rep);
+                check(a.bind.target[i], rep);
             }
-            check(a.bind.visible);
-            check(a.bind.color);
-            for (const TextPart& t : a.text) check(t.expr);
+            check(a.bind.visible, rep);
+            check(a.bind.color, rep);
+            for (const TextPart& t : a.text) check(t.expr, rep);
         }
     }
 
@@ -847,6 +965,7 @@ private:
     std::set<std::string> m_loadedBehaviors;
     bool m_localLoaded = false;
     std::map<std::string, std::string> m_localAssets;
+    std::map<std::string, CompiledExpr> m_compiled;
 };
 
 } // namespace
@@ -865,6 +984,8 @@ std::unique_ptr<Game> Game::Load(const std::string& projectDir, DiagnosticBag& d
 
 void Game::Tick(const std::set<std::string>& held) { m_impl->Step(held); }
 
+void Game::SetFocused(bool focused) { m_impl->focused = focused; }
+
 void Game::BuildFrame(Frame& out) const {
     Impl& g = *m_impl;
     out = Frame{};
@@ -874,14 +995,14 @@ void Game::BuildFrame(Frame& out) const {
     Vec3 camPos, camTarget;
     for (usize i = 0; i < g.actors.size(); ++i) {
         const ActorRt& a = g.actors[i];
-        const Vec3 p = g.EvalVec3(a.bind.position, a.position);
-        const Vec3 r = g.EvalVec3(a.bind.rotation, a.rotation);
-        const Vec3 s = g.EvalVec3(a.bind.scale, a.scale);
+        const Vec3 p = g.EvalVec3(a.bind.position, a.position, &a);
+        const Vec3 r = g.EvalVec3(a.bind.rotation, a.rotation, &a);
+        const Vec3 s = g.EvalVec3(a.bind.scale, a.scale, &a);
         Mat4 local = Mat4::TRS(p, r, s);
         bool vis = a.active && !a.hiddenByAsset;
         if (a.bind.visible.expr) {
             Value v;
-            vis = vis && g.Eval(a.bind.visible, v) && Truthy(v);
+            vis = vis && g.Eval(a.bind.visible, v, &a) && Truthy(v);
         }
         if (a.parent != static_cast<usize>(-1)) {
             local = local * worlds[a.parent];
@@ -894,14 +1015,14 @@ void Game::BuildFrame(Frame& out) const {
         Vec4 color = a.color;
         if (a.bind.color.expr) {
             Value c;
-            if (g.Eval(a.bind.color, c) && c.IsString()) color = math::ParseColor(c.AsString().c_str(), color);
+            if (g.Eval(a.bind.color, c, &a) && c.IsString()) color = math::ParseColor(c.AsString().c_str(), color);
         }
         if (!a.shape.empty()) out.primitives.push_back({a.shape, local, color});
         if (!a.meshAsset.empty()) out.meshes.push_back({a.meshAsset, local, color});
         if (a.hasCamera && (!bestCam || a.priority > bestCam->priority)) {
             bestCam = &a;
             camPos = {local.m[3][0], local.m[3][1], local.m[3][2]};
-            camTarget = a.hasTarget || a.bind.target[0].expr ? g.EvalVec3(a.bind.target, a.target)
+            camTarget = a.hasTarget || a.bind.target[0].expr ? g.EvalVec3(a.bind.target, a.target, &a)
                                                              : camPos + Vec3{0, 0, 1};
         }
         if (a.hasLight && a.lightType == "directional") {
@@ -912,7 +1033,7 @@ void Game::BuildFrame(Frame& out) const {
         }
         if (a.hasText) {
             DrawLabel t;
-            t.text = g.RenderText(a.text);
+            t.text = g.RenderText(a.text, &a);
             if (t.text.empty()) continue;
             float ax = 0, ay = 0;
             const std::string& an = a.anchor;

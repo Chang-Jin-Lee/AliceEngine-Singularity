@@ -1,0 +1,10 @@
+# 합성 효과음 — 파일 애셋 없이 엔진이 만든다. 깼다: 고양이가 놀라 튀는 소리
+schema: alice/sound/1
+name: Wake
+bus: sfx
+variations:
+  - synth:
+      wave: saw
+      freq: [300, 900]
+      duration: 0.3
+      volume: 0.35
