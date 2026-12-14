@@ -2,25 +2,106 @@
  "task": "MON-09",
  "design": "Agents/Backlog/monday/MON-09.md",
  "steps": [
-  {"id": "S1", "type": "feat", "area": "asset", "title": "Skeleton 과 관절 월드 계산(반복문)",
+  {
+   "id": "S1",
+   "type": "feat",
+   "area": "asset",
+   "title": "Skeleton 과 관절 월드 계산(반복문)",
    "goal": "새 파일 Engine/Asset/Skeleton.h/.cpp 에 namespace alice::asset { struct Joint { i32 parent=-1; math::Vec3 t{0,0,0}; math::Vec4 r{0,0,0,1}; math::Vec3 s{1,1,1}; math::Mat4 inverseBind; }; struct Skeleton { std::vector<Joint> joints; std::map<std::string,i32> humanoid; }; } 와 함수 std::vector<math::Mat4> JointWorlds(const Skeleton&, std::span<const math::Vec4> rotationOverride) 를 만든다. 지역 = Scale·RotationQuat(r)·Translation(t) (행벡터), 월드 = 지역 × 부모월드. rotationOverride 가 비어 있지 않으면 관절 i 의 r 대신 override[i] (w==0 이고 xyz==0 이면 덮어쓰지 않음). 부모가 자식보다 뒤에 와도 맞게 — 재귀 금지, 부모 사슬을 명시 스택으로. 순환이면 그 관절은 지역만. Engine/CMakeLists.txt 의 Alice.Asset SOURCES 에 두 파일을 추가하고, Engine/Tests/Skeleton_Tests.cpp 에 테스트 3개: (1) 2관절, 부모 Y축 90° 회전·자식 t=(1,0,0) → 자식 월드 원점 (0,0,-1) (2) 부모 인덱스가 자식보다 큰 순서에서도 같은 결과 (3) override 로 자식만 X축 90° 돌리면 자식 원점은 그대로, 자식의 +Y 축이 +Z 로. Engine/Tests/CMakeLists.txt 의 Gltf_Tests.cpp 옆에 Skeleton_Tests.cpp 추가.",
-   "files": ["Engine/Asset/Skeleton.h", "Engine/Asset/Skeleton.cpp", "Engine/Tests/Skeleton_Tests.cpp", "Engine/CMakeLists.txt", "Engine/Tests/CMakeLists.txt"],
-   "read": ["Engine/Foundation/Math.h"],
-   "test": "Skeleton"},
-  {"id": "S2", "type": "feat", "area": "asset", "title": "로더가 스킨 메시를 바인드 공간으로 보관",
+   "files": [
+    "Engine/Asset/Skeleton.h",
+    "Engine/Asset/Skeleton.cpp",
+    "Engine/Tests/Skeleton_Tests.cpp",
+    "Engine/CMakeLists.txt",
+    "Engine/Tests/CMakeLists.txt"
+   ],
+   "read": [
+    "Engine/Foundation/Math.h"
+   ],
+   "test": "Skeleton"
+  },
+  {
+   "id": "S2",
+   "type": "feat",
+   "area": "asset",
+   "title": "로더가 스킨 메시를 바인드 공간으로 보관",
    "goal": "Engine/Asset/Gltf.h 의 Model 에 Skeleton skeleton; 과, ModelPrimitive 에 std::vector<u8> joints4(정점마다 4개, u16 로 저장해도 됨 — std::vector<u16>), std::vector<float> weights4, std::vector<ModelVertex> bindVertices(거울 전, glTF 공간), int skin=-1 을 추가한다. ParseGlb 는 지금처럼 굽은 vertices 를 계속 채우되(회귀 금지), 스킨 메시면 bind 정보도 채운다. 스켈레톤은 skins[0] 기준, humanoid 는 HumanBones() 결과. 테스트: 기존 Gltf 테스트 전부 통과 + 스킨이 없는 삼각형은 skeleton.joints 가 비어 있다.",
-   "files": ["Engine/Asset/Gltf.h", "Engine/Asset/Gltf.cpp", "Engine/Tests/Gltf_Tests.cpp"],
-   "read": ["Engine/Asset/Skeleton.h"],
-   "test": "Gltf"},
-  {"id": "S3", "type": "feat", "area": "asset", "title": "포즈로 다시 스키닝 (거울은 마지막)",
+   "files": [
+    "Engine/Asset/Gltf.h",
+    "Engine/Asset/Gltf.cpp",
+    "Engine/Tests/Gltf_Tests.cpp"
+   ],
+   "read": [
+    "Engine/Asset/Skeleton.h"
+   ],
+   "test": "Gltf"
+  },
+  {
+   "id": "S3",
+   "type": "feat",
+   "area": "asset",
+   "title": "포즈로 다시 스키닝 (거울은 마지막)",
    "goal": "Engine/Asset/Skeleton.h/.cpp 에 void SkinPose(const Model&, std::span<const math::Vec4> rotationOverride, std::vector<std::vector<ModelVertex>>& outPerPrimitive) 를 추가한다. J_k = inverseBind_k × World_k, 정점 = Σ w·(p×J) / Σw, 법선도 같은 식(방향), 그 뒤 거울: vrm==1 이면 z 를, 아니면 x 를 뒤집는다. 비스킨 프리미티브는 굽은 vertices 를 그대로 복사. 테스트(Skeleton_Tests.cpp): 메모리 GLB 없이 Model 을 손으로 만든다 — 2관절, 정점 (1,1,0) 가중치 자식 1.0; 자식 Z축 90° override → 기대 위치(거울 포함, vrm=0 과 vrm=1 두 경우). 그리고 override 가 비면 결과 == 바인드 포즈.",
-   "files": ["Engine/Asset/Skeleton.h", "Engine/Asset/Skeleton.cpp", "Engine/Tests/Skeleton_Tests.cpp"],
-   "read": ["Engine/Asset/Gltf.h"],
-   "test": "Skeleton"},
-  {"id": "S4", "type": "feat", "area": "asset", "title": "절차 포즈 idle·walk·wave",
+   "files": [
+    "Engine/Asset/Skeleton.h",
+    "Engine/Asset/Skeleton.cpp",
+    "Engine/Tests/Skeleton_Tests.cpp"
+   ],
+   "read": [
+    "Engine/Asset/Gltf.h"
+   ],
+   "test": "Skeleton"
+  },
+  {
+   "id": "S4",
+   "type": "feat",
+   "area": "asset",
+   "title": "절차 포즈 idle·walk·wave",
    "goal": "Engine/Asset/Pose.h/.cpp: std::vector<math::Vec4> ProceduralPose(const Skeleton&, std::string_view name, double t) — 이름 idle(가슴·척추 숨쉬기 ±2°, 4초 주기), walk(허벅지 ±25°, 무릎 0..40°, 팔 반대 위상 ±20°, 1초 주기), wave(오른팔 들어 손 흔들기). 휴머노이드 이름(hips, spine, chest, leftUpperLeg, leftLowerLeg, rightUpperLeg, rightLowerLeg, leftUpperArm, rightUpperArm, leftLowerArm, rightLowerArm)이 없는 뼈는 건너뛴다. 팔 내리기 70° 는 모든 포즈의 기본값(rest)으로 포함. 회전은 관절의 바인드 r 에 곱한다(q = qBind ⊗ qDelta). CMake 에 추가, 테스트: 알 수 없는 이름은 빈 결과, walk 의 t 와 t+1 이 같고 t+0.5 와 다르다.",
-   "files": ["Engine/Asset/Pose.h", "Engine/Asset/Pose.cpp", "Engine/Tests/Skeleton_Tests.cpp", "Engine/CMakeLists.txt"],
-   "read": ["Engine/Asset/Skeleton.h", "Engine/Foundation/Math.h"],
-   "test": "Skeleton"}
+   "files": [
+    "Engine/Asset/Pose.h",
+    "Engine/Asset/Pose.cpp",
+    "Engine/Tests/Skeleton_Tests.cpp",
+    "Engine/CMakeLists.txt"
+   ],
+   "read": [
+    "Engine/Asset/Skeleton.h",
+    "Engine/Foundation/Math.h"
+   ],
+   "test": "Skeleton"
+  },
+  {
+   "id": "S5",
+   "type": "feat",
+   "area": "play,render",
+   "title": "animator 컴포넌트와 프레임마다 스키닝",
+   "goal": "Engine/Schema/CoreSchemas.cpp 에 animator 컴포넌트(pose: Name, speed: Number=1)를 추가하고, Engine/Play/Game.h 의 DrawMesh 에 std::string pose; double poseTime; 을 넣어 BuildFrame 이 채우게 한다(시간 = 게임 시간 × speed, bind 로 pose 를 식에 묶을 수 있게). Engine/Render/Renderer.cpp: 스킨 모델(skeleton.joints 비어 있지 않음)은 정점 버퍼를 D3D11_USAGE_DYNAMIC + CPU_ACCESS_WRITE 로 만들고, 매 프레임 ProceduralPose → SkinPose 결과를 Map(WRITE_DISCARD)으로 올린다. pose 가 비면 지금처럼 정적. 테스트: Play_Tests 에 animator 가 있는 액터의 DrawMesh.pose 가 채워지는지.",
+   "files": [
+    "Engine/Schema/CoreSchemas.cpp",
+    "Engine/Play/Game.h",
+    "Engine/Play/Game.cpp",
+    "Engine/Render/Renderer.cpp",
+    "Engine/Tests/Play_Tests.cpp"
+   ],
+   "read": [
+    "Engine/Asset/Pose.h",
+    "Engine/Asset/Skeleton.h"
+   ],
+   "test": "Play"
+  },
+  {
+   "id": "S6",
+   "type": "feat",
+   "area": "games",
+   "title": "PuddingBrake 손님 idle·직원 walk",
+   "goal": "Games/PuddingBrake/scenes/a1.scene.yaml: GuestModel 에 animator: { pose: idle }, Server 에 animator: { pose: walk } (카트가 멈추면 idle 이 되게 bind 로 pose 를 math.select(speed > 0.05, \"walk\", \"idle\") 처럼 — 실제 변수 이름은 behaviors 를 보고 맞춰라). alice fmt 로 정규화. 테스트: PuddingBrake 테스트 전부 통과.",
+   "files": [
+    "Games/PuddingBrake/scenes/a1.scene.yaml"
+   ],
+   "read": [
+    "Games/PuddingBrake/behaviors/"
+   ],
+   "test": "PuddingBrake"
+  }
  ]
 }
