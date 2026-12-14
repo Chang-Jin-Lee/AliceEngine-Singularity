@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <functional>
 #include <map>
 
 namespace alice::asset {
@@ -116,7 +115,10 @@ private:
         if (index < 0 || static_cast<usize>(index) >= accs.Size()) return Bad(index, "범위 밖 인덱스");
         const Value& acc = accs.At(static_cast<usize>(index));
         if (acc.Has("sparse")) return Bad(index, "희소(sparse) 접근자는 아직 지원하지 않는다");
-        a.count = static_cast<usize>(acc["count"].AsInt(0));
+        const i64 rawCount = acc["count"].AsInt(0);
+        const i64 rawOffset = acc["byteOffset"].AsInt(0);
+        if (rawCount < 0 || rawOffset < 0) return Bad(index, "count/byteOffset 이 음수다");
+        a.count = static_cast<usize>(rawCount);
         a.ctype = acc["componentType"].AsInt(0);
         a.csize = ComponentSize(a.ctype);
         a.comps = TypeCount(acc["type"].AsString());
@@ -127,13 +129,15 @@ private:
         std::span<const u8> view = ViewBytes(viewIndex);
         if (view.empty() && a.count > 0) return Bad(index, "bufferView 가 BIN 청크 밖을 가리킨다");
         const usize elem = a.csize * a.comps;
-        const usize stride = static_cast<usize>(m_j["bufferViews"].At(static_cast<usize>(viewIndex))["byteStride"].AsInt(0));
-        a.stride = stride ? stride : elem;
-        const usize off = static_cast<usize>(acc["byteOffset"].AsInt(0));
+        const i64 stride = m_j["bufferViews"].At(static_cast<usize>(viewIndex))["byteStride"].AsInt(0);
+        // 명세: byteStride 는 4..252, 4의 배수. 없으면 촘촘하게(elem).
+        if (stride != 0 && (stride < 4 || stride > 252 || stride % 4 != 0)) return Bad(index, "byteStride 가 4..252 의 4의 배수가 아니다");
+        a.stride = stride ? static_cast<usize>(stride) : elem;
+        const usize off = static_cast<usize>(rawOffset);
         if (a.count > 0) {
-            if (off > view.size() || a.stride < elem) return Bad(index, "오프셋·간격이 잘못됐다");
-            const usize need = (a.count - 1) * a.stride + elem;
-            if (need > view.size() - off) return Bad(index, "데이터가 bufferView 끝을 넘는다");
+            if (off > view.size() || a.stride < elem || elem > view.size() - off) return Bad(index, "오프셋·간격이 잘못됐다");
+            // 곱하기 전에 나눗셈으로 상한을 잰다 — count 가 거대하면 (count-1)*stride 가 넘쳐 검사를 통과해 버린다.
+            if (a.count - 1 > (view.size() - off - elem) / a.stride) return Bad(index, "데이터가 bufferView 끝을 넘는다");
         }
         a.base = view.data() + off;
         return Status::Ok();
@@ -178,6 +182,13 @@ Mat4 NodeLocal(const Value& n) {
 }
 
 Vec3 Origin(const Mat4& m) { return {m.m[3][0], m.m[3][1], m.m[3][2]}; }
+
+/// 회전·크기 부분(3x3)의 행렬식. 음수면 거울 변환이다.
+float Det3(const Mat4& m) {
+    return m.m[0][0] * (m.m[1][1] * m.m[2][2] - m.m[1][2] * m.m[2][1]) -
+           m.m[0][1] * (m.m[1][0] * m.m[2][2] - m.m[1][2] * m.m[2][0]) +
+           m.m[0][2] * (m.m[1][0] * m.m[2][1] - m.m[1][1] * m.m[2][0]);
+}
 
 /// VRM 휴머노이드 뼈 이름 → 노드 인덱스.
 std::map<std::string, i64> HumanBones(const Value& j, int vrm) {
@@ -250,17 +261,21 @@ Result<Model> ParseGlb(std::span<const u8> bytes, std::string_view name, const L
     }
     if (jsonText.empty()) return Err(name, "asset.gltf.json", "JSON 청크가 없다", "올바른 GLB 가 아니다");
 
-    Value j;
+    Value parsed;
     DiagnosticBag jd;
     doc::JsonParseOptions jo;
     jo.allowComments = false;
     jo.allowTrailingComma = false;
     jo.duplicateKeyIsError = false;
     jo.maxDepth = 256;
-    if (!doc::ParseJson(jsonText, j, jd, jo)) {
+    if (!doc::ParseJson(jsonText, parsed, jd, jo)) {
         std::string why = jd.Items().empty() ? std::string("?") : jd.Items().front().message;
         return Err(name, "asset.gltf.json", "glTF JSON 을 읽지 못했다: " + why, "내보내기 도구가 만든 파일이 손상됐다");
     }
+
+    // 반드시 const 로만 읽는다. 비-const operator[] 는 없는 키를 끼워 넣어 벡터를 재할당하고,
+    // 앞서 받아 둔 참조(nodes, meshes …)를 허공에 매단다(리뷰에서 재현된 use-after-free).
+    const Value& j = parsed;
 
     Model model;
     const Value& ext = j["extensions"];
@@ -325,18 +340,25 @@ Result<Model> ParseGlb(std::span<const u8> bytes, std::string_view name, const L
             if (k >= 0 && static_cast<usize>(k) < nodeCount && parent[static_cast<usize>(k)] < 0) parent[static_cast<usize>(k)] = static_cast<i64>(i);
         }
     }
-    std::vector<int> visiting(nodeCount, 0);
-    std::function<const Mat4&(usize)> worldOf = [&](usize i) -> const Mat4& {
-        if (visiting[i] == 2) return world[i];
-        if (visiting[i] == 1) return world[i];   // 순환(잘못된 파일): 더 올라가지 않는다
-        visiting[i] = 1;
-        world[i] = parent[i] >= 0 ? local[i] * worldOf(static_cast<usize>(parent[i])) : local[i];
-        visiting[i] = 2;
-        return world[i];
-    };
+    // 월드 행렬: 재귀하지 않는다(노드 20만 단 사슬이면 스택이 넘친다). 끝난 조상이나 뿌리까지 부모 사슬을
+    // 명시 스택에 쌓고 위에서부터 내려온다. 순환(잘못된 파일)은 "방문 중" 노드를 만나면 거기서 끊는다.
+    std::vector<u8> state(nodeCount, 0);   // 0 아직, 1 사슬에 쌓임, 2 끝
+    std::vector<usize> chain;
     auto recompute = [&] {
-        std::fill(visiting.begin(), visiting.end(), 0);
-        for (usize i = 0; i < nodeCount; ++i) worldOf(i);
+        std::fill(state.begin(), state.end(), u8{0});
+        for (usize i = 0; i < nodeCount; ++i) {
+            chain.clear();
+            for (i64 k = static_cast<i64>(i); k >= 0 && state[static_cast<usize>(k)] == 0; k = parent[static_cast<usize>(k)]) {
+                state[static_cast<usize>(k)] = 1;
+                chain.push_back(static_cast<usize>(k));
+            }
+            for (usize c = chain.size(); c-- > 0;) {
+                const usize k = chain[c];
+                const i64 p = parent[k];
+                world[k] = p >= 0 && state[static_cast<usize>(p)] == 2 ? local[k] * world[static_cast<usize>(p)] : local[k];
+                state[k] = 2;
+            }
+        }
     };
     recompute();
 
@@ -413,6 +435,26 @@ Result<Model> ParseGlb(std::span<const u8> bytes, std::string_view name, const L
                 if (Status s = rd.UInts(attr["JOINTS_0"].AsInt(-1), 4, jnt); !s) return s.Error();
                 if (Status s = rd.Floats(attr["WEIGHTS_0"].AsInt(-1), 4, wts); !s) return s.Error();
             }
+            // 모든 정점 속성은 POSITION 과 개수가 같아야 한다(명세). 다르면 아래 루프가 범위 밖을 읽는다.
+            const auto sameCount = [&](const std::vector<float>& f, const std::vector<u32>* u, usize comps, const char* what) -> Status {
+                const usize got = u ? u->size() : f.size();
+                if ((u ? !u->empty() : !f.empty()) && got != n * comps) {
+                    return Err(name, "asset.gltf.accessor",
+                               Fmt("메시 {} 의 {} 개수({})가 정점 수 {} 와 다르다", mi, what, got / comps, n),
+                               "파일이 손상됐다. 원본에서 다시 내보내라");
+                }
+                return Status::Ok();
+            };
+            if (Status s = sameCount(nrm, nullptr, 3, "NORMAL"); !s) return s.Error();
+            if (Status s = sameCount(uv, nullptr, 2, "TEXCOORD_0"); !s) return s.Error();
+            if (skinned) {
+                if (Status s = sameCount(wts, nullptr, 4, "WEIGHTS_0"); !s) return s.Error();
+                if (Status s = sameCount(wts, &jnt, 4, "JOINTS_0"); !s) return s.Error();
+                if (jnt.empty() || wts.empty()) {
+                    return Err(name, "asset.gltf.accessor", Fmt("메시 {} 의 JOINTS_0/WEIGHTS_0 가 비었다", mi),
+                               "파일이 손상됐다. 원본에서 다시 내보내라");
+                }
+            }
             if (prim.Has("indices")) {
                 if (Status s = rd.UInts(prim["indices"].AsInt(-1), 1, idx); !s) return s.Error();
             } else {
@@ -457,7 +499,11 @@ Result<Model> ParseGlb(std::span<const u8> bytes, std::string_view name, const L
             }
             idx.resize(idx.size() / 3 * 3);
             // 한 축을 뒤집으면(거울) 삼각형 감김도 뒤집힌다 → 엔진의 앞면(시계 방향)에 맞춰 둘째·셋째를 바꾼다.
-            for (usize t = 0; t + 2 < idx.size(); t += 3) std::swap(idx[t + 1], idx[t + 2]);
+            // 노드 자신이 거울(행렬식 < 0, 예: scale [-1,1,1])이면 명세상 감김이 이미 뒤집혀 있어 우리 거울과 상쇄된다.
+            const bool nodeMirrored = !skinned && Det3(world[ni]) < 0;
+            if (!nodeMirrored) {
+                for (usize t = 0; t + 2 < idx.size(); t += 3) std::swap(idx[t + 1], idx[t + 2]);
+            }
             out.indices = std::move(idx);
             model.triangleCount += static_cast<u32>(out.indices.size() / 3);
             model.primitives.push_back(std::move(out));
@@ -476,6 +522,26 @@ Result<Model> ParseGlb(std::span<const u8> bytes, std::string_view name, const L
         }
     }
     return model;
+}
+
+Status ProbeGlb(const std::string& path) {
+    auto head = fs::ReadFileHead(path, 12);
+    if (!head) {
+        return Err(path, "asset.file.unreadable", Fmt("'{}' 를 읽을 수 없다", path), "경로와 권한을 확인하라");
+    }
+    const std::vector<u8>& h = head.Value();
+    if (h.size() < 12 || ReadU32(h.data()) != kMagic) {
+        return Err(path, "asset.gltf.not_glb", "glTF 바이너리(GLB/VRM)가 아니다",
+                   "내용이 'glTF' 로 시작해야 한다. Git LFS/Perforce 포인터 파일이거나 .gltf(텍스트)일 수 있다 — .glb 로 내보내라");
+    }
+    if (ReadU32(h.data() + 4) != 2) {
+        return Err(path, "asset.gltf.version", Fmt("glTF 버전 {} 는 지원하지 않는다", ReadU32(h.data() + 4)), "glTF 2.0 으로 다시 내보내라");
+    }
+    const i64 size = fs::FileSize(path);
+    if (size < 0 || static_cast<i64>(ReadU32(h.data() + 8)) > size) {
+        return Err(path, "asset.gltf.truncated", "파일이 머리글에 적힌 길이보다 짧다", "복사·다운로드가 끝까지 됐는지 확인하라");
+    }
+    return Status::Ok();
 }
 
 Result<Model> LoadModel(const std::string& path, const LoadOptions& options) {

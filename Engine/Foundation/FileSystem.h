@@ -20,6 +20,10 @@ bool IsFile(const std::string& path);
 
 Result<std::string> ReadTextFile(const std::string& path);
 Result<std::vector<u8>> ReadBinaryFile(const std::string& path);
+/// 앞 maxBytes 바이트만 읽는다(파일이 더 짧으면 있는 만큼). 큰 파일의 머리글 확인용.
+Result<std::vector<u8>> ReadFileHead(const std::string& path, usize maxBytes);
+/// 파일 크기(바이트). 없거나 못 읽으면 -1.
+i64 FileSize(const std::string& path);
 
 Status WriteTextFile(const std::string& path, std::string_view contents);
 Status WriteBinaryFile(const std::string& path, const std::vector<u8>& bytes);

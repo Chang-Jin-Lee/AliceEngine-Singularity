@@ -235,10 +235,12 @@ namespace {
 
 /// 임시 폴더에 아주 작은 게임을 만든다. sceneExtra 는 actors 아래에 붙는다.
 struct MiniGame {
-    std::filesystem::path dir;
+    std::filesystem::path root;   ///< "Games/" 자리 — LocalAssets.yaml 이 여기 온다
+    std::filesystem::path dir;    ///< 게임 폴더
     explicit MiniGame(const std::string& sceneExtra, const std::string& behaviorExtra = "") {
-        dir = std::filesystem::temp_directory_path() /
-              ("alice-play-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        root = std::filesystem::temp_directory_path() /
+               ("alice-play-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        dir = root / "Mini";
         std::filesystem::create_directories(dir);
         Write("project.yaml", "schema: alice/project/1\nname: Mini\nversion: 0.1.0\n"
                               "startScene: main.scene.yaml\ncontentRoot: .\n");
@@ -247,7 +249,13 @@ struct MiniGame {
         Write("b.behavior.yaml", "schema: alice/behavior/1\nname: B\nvariables: { count: 0 }\n" + behaviorExtra +
                                  "rules:\n  - when: \"true\"\n    do:\n      - var.add: { name: count, amount: 1 }\n");
     }
-    ~MiniGame() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
+    ~MiniGame() { std::error_code ec; std::filesystem::remove_all(root, ec); }
+    /// 머리글만 있는 GLB(유효한 마법 수·버전·길이). 엔진이 불러올 때 보는 것은 머리글뿐이다.
+    void WriteGlbHeader(const char* name) const {
+        const std::vector<u8> h = {'g', 'l', 'T', 'F', 2, 0, 0, 0, 12, 0, 0, 0};
+        const auto u8 = (dir / name).generic_u8string();
+        ALICE_ASSERT(fs::WriteBinaryFile(std::string(reinterpret_cast<const char*>(u8.data()), u8.size()), h).IsOk(), "fixture");
+    }
     void Write(const char* name, const std::string& text) const {
         const auto u8 = (dir / name).generic_u8string();
         ALICE_ASSERT(fs::WriteTextFile(std::string(reinterpret_cast<const char*>(u8.data()), u8.size()), text).IsOk(),
@@ -352,7 +360,7 @@ ALICE_TEST(PlayAssets, MissingModelDrawsFallbackWithNote) {
 ALICE_TEST(PlayAssets, PublicModelHidesFallback) {
     MiniGame g(kMeshActor);
     std::filesystem::create_directories(g.dir / "Assets" / "characters");
-    g.Write("Assets/characters/x.glb", "glTF");
+    g.WriteGlbHeader("Assets/characters/x.glb");
     DiagnosticBag diags;
     auto game = play::Game::Load(g.Path(), diags);
     ALICE_REQUIRE(game != nullptr);
@@ -367,10 +375,13 @@ ALICE_TEST(PlayAssets, PublicModelHidesFallback) {
 ALICE_TEST(PlayAssets, LocalAssetsOverridePublicModel) {
     MiniGame g(kMeshActor);
     std::filesystem::create_directories(g.dir / "Assets" / "characters");
-    g.Write("Assets/characters/x.glb", "glTF");
-    g.Write("private.vrm", "glTF");
-    g.Write("LocalAssets.yaml", "schema: alice/local-assets/1\nroots: { mine: \"" + g.Path() +
-                                    "\" }\nassets:\n  characters/x: \"{mine}/private.vrm\"\n");
+    g.WriteGlbHeader("Assets/characters/x.glb");
+    g.WriteGlbHeader("private.vrm");
+    // Games/LocalAssets.yaml 자리(게임 폴더의 부모)
+    const auto local = (g.root / "LocalAssets.yaml").generic_u8string();
+    ALICE_REQUIRE(fs::WriteTextFile(std::string(reinterpret_cast<const char*>(local.data()), local.size()),
+                                    "schema: alice/local-assets/1\nroots: { mine: \"" + g.Path() +
+                                        "\" }\nassets:\n  characters/x: \"{mine}/private.vrm\"\n").IsOk());
     DiagnosticBag diags;
     auto game = play::Game::Load(g.Path(), diags);
     ALICE_REQUIRE_MSG(game != nullptr, diags.ToPretty());
@@ -387,4 +398,31 @@ ALICE_TEST(PlayAssets, MissingModelWithoutFallbackWarns) {
     auto game = play::Game::Load(g.Path(), diags);
     ALICE_REQUIRE(game != nullptr);
     ALICE_CHECK_EQ(static_cast<u64>(SeverityCount(diags, "play.asset.missing", Severity::Warning)), 1u);
+}
+
+ALICE_TEST(PlayAssets, UnreadableModelKeepsFallbackAndWarns) {
+    // 있기는 한데 GLB 가 아닌 파일(LFS 포인터 등) — fallback 이 남아야 한다. 숨기면 빈자리만 남는다.
+    MiniGame g(kMeshActor);
+    std::filesystem::create_directories(g.dir / "Assets" / "characters");
+    g.Write("Assets/characters/x.glb", "version https://git-lfs.github.com/spec/v1\n");
+    DiagnosticBag diags;
+    auto game = play::Game::Load(g.Path(), diags);
+    ALICE_REQUIRE(game != nullptr);
+    ALICE_CHECK(HasCode(diags, "play.asset.invalid"));
+    play::Frame f;
+    game->BuildFrame(f);
+    ALICE_CHECK(f.meshes.empty());
+    ALICE_CHECK_EQ(static_cast<u64>(f.primitives.size()), 1u);
+}
+
+ALICE_TEST(PlayAssets, FallbackTypoIsAnErrorWithSuggestion) {
+    MiniGame g("  - name: Box\n    components:\n      mesh: { asset: characters/x, fallback: Fgi }\n"
+               "    children:\n      - name: Fig\n        components:\n          primitive: { shape: cube }\n");
+    DiagnosticBag diags;
+    play::Game::Load(g.Path(), diags);
+    bool found = false;
+    for (const Diagnostic& d : diags.Items()) {
+        if (d.code == "play.asset.fallback_unknown") found = d.severity == Severity::Error && d.hint.find("Fig") != std::string::npos;
+    }
+    ALICE_CHECK(found);
 }

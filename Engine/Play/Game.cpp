@@ -2,6 +2,8 @@
 // Play/Game.cpp — 게임 폴더를 읽고 고정 스텝으로 굴린다. 설계는 Game.h 머리말.
 #include "Play/Game.h"
 
+#include "Asset/Gltf.h"
+
 #include "Doc/Document.h"
 #include "Foundation/FileSystem.h"
 #include "Foundation/Log.h"
@@ -80,6 +82,8 @@ struct ActorRt {
     std::string meshAsset;     ///< 해석된 파일 경로(못 찾았으면 빈 문자열)
     std::string meshName;      ///< 문서에 적힌 이름
     std::string meshFallback;  ///< 모델을 찾으면 숨길 자식 이름
+    std::string meshFile;      ///< 진단 위치
+    Mark meshMark;
     bool hiddenByAsset = false;
     // text
     bool hasText = false;
@@ -482,6 +486,8 @@ private:
             if (const Value* m = c->Find("mesh")) {
                 rt.meshName = (*m)["asset"].AsString();
                 rt.meshFallback = (*m)["fallback"].AsString();
+                rt.meshFile = file;
+                rt.meshMark = (*m)["fallback"].mark;
                 rt.meshAsset = ResolveAsset(rt.meshName, (*m)["asset"].mark, file, !rt.meshFallback.empty());
             }
             if (const Value* t = c->Find("text")) LoadText(*t, file, rt);
@@ -653,18 +659,33 @@ private:
     /// 애셋 이름 → 파일. 개인 애셋(그 PC 의 LocalAssets.yaml) → 게임 폴더의 공개 애셋 → 없음(경고).
     /// 개인 애셋은 저장소에 없으므로, 같은 게임이 그 PC 에서는 개인 캐릭터로, 다른 곳에서는 공개 캐릭터로 돈다.
     std::string ResolveAsset(const std::string& name, const Mark& mark, const std::string& file, bool hasFallback) {
+        // 찾은 파일은 머리글까지 본다. 있기만 하고 못 읽는 파일(LFS 포인터·잘린 파일)이면
+        // fallback 을 숨겼다가 렌더러에서 실패해 빈자리만 남는다(리뷰에서 발견).
+        auto usable = [&](const std::string& path, bool local) -> bool {
+            if (!fs::Exists(path)) return false;
+            if (Status s = asset::ProbeGlb(path); !s) {
+                // 개인 경로는 진단 메시지에 싣지 않는다(로그·CI 출력으로 새지 않게) — 논리 이름만.
+                Diagnostic& d = m_diags.Warning("play.asset.invalid",
+                                                Fmt("모델 '{}' 파일을 쓸 수 없다: {}", name, s.Error().message));
+                d.file = file;
+                d.mark = mark;
+                d.hint = local ? "Games/LocalAssets.yaml 이 가리키는 파일을 확인하라. " + s.Error().hint : s.Error().hint;
+                return false;
+            }
+            return true;
+        };
         const std::string direct = fs::Join(m_contentRoot, name);
-        if (name.find('.') != std::string::npos && fs::Exists(direct)) return direct;
+        if (name.find('.') != std::string::npos && usable(direct, false)) return direct;
         LoadLocalAssets();
         if (auto it = m_localAssets.find(name); it != m_localAssets.end()) {
-            if (fs::Exists(it->second)) {
+            if (usable(it->second, true)) {
                 ++m_g.localAssetCount;
                 return it->second;
             }
         }
         for (const char* ext : {".vrm", ".glb"}) {
             const std::string pub = fs::Join(m_contentRoot, "Assets/" + name + ext);
-            if (fs::Exists(pub)) return pub;
+            if (usable(pub, false)) return pub;
         }
         // fallback 이 있으면 "이 PC 에 개인 모델이 없다" 는 예상된 경우다 → 참고(note). 없으면 아무것도 안 그려지니 경고.
         Diagnostic& d = hasFallback
@@ -681,8 +702,9 @@ private:
     void LoadLocalAssets() {
         if (m_localLoaded) return;
         m_localLoaded = true;
-        // 게임 폴더 → 그 위(Games/) 순서로 찾는다. 처음 찾은 것 하나만 쓴다.
-        for (const std::string& dir : {m_g.dir, fs::ParentPath(m_g.dir)}) {
+        // Games/LocalAssets.yaml 하나만 읽는다(게임 폴더 바로 위). 게임 폴더마다 두게 하면
+        // .gitignore·asset_guard 가 지켜야 할 자리가 늘어난다.
+        for (const std::string& dir : {fs::ParentPath(m_g.dir)}) {
             const std::string path = fs::Join(dir, "LocalAssets.yaml");
             if (!fs::Exists(path)) continue;
             doc::Document d;
@@ -708,9 +730,24 @@ private:
     void ApplyFallbacks() {
         for (usize i = 0; i < m_g.actors.size(); ++i) {
             const ActorRt& a = m_g.actors[i];
-            if (a.meshFallback.empty() || a.meshAsset.empty()) continue;
+            if (a.meshFallback.empty()) continue;
+            std::vector<std::string> children;
+            bool found = false;
             for (ActorRt& c : m_g.actors) {
-                if (c.parent == i && c.name == a.meshFallback) c.hiddenByAsset = true;
+                if (c.parent != i) continue;
+                children.push_back(c.name);
+                if (c.name != a.meshFallback) continue;
+                found = true;
+                if (!a.meshAsset.empty()) c.hiddenByAsset = true;
+            }
+            if (!found) {
+                Diagnostic& d = m_diags.Error("play.asset.fallback_unknown",
+                                              Fmt("'{}' 의 fallback '{}' 이라는 자식이 없다", a.name, a.meshFallback));
+                d.file = a.meshFile;
+                d.mark = a.meshMark;
+                const std::string near = ClosestMatch(a.meshFallback, children);
+                d.hint = near.empty() ? "fallback 은 이 액터 바로 아래 children 중 하나의 이름이어야 한다"
+                                      : Fmt("'{}' 을(를) 말한 것인가?", near);
             }
         }
     }

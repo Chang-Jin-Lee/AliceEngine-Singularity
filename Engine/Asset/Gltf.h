@@ -65,6 +65,10 @@ struct LoadOptions {
 };
 
 /// 파일에서 읽는다. 확장자와 무관하게 내용(매직 'glTF')으로 판단한다.
+/// 파일 전체를 읽지 않고 GLB 머리글만 확인한다(마법 수·버전·길이 ≤ 파일 크기).
+/// 게임을 불러올 때 "모델 자리에 엉뚱한 파일(LFS 포인터, .gltf 텍스트, 잘린 파일)이 있는가" 를 싸게 가린다.
+Status ProbeGlb(const std::string& path);
+
 Result<Model> LoadModel(const std::string& path, const LoadOptions& options = {});
 
 /// 메모리의 GLB 를 읽는다. diagName 은 진단에 쓸 이름(보통 경로).

@@ -3,6 +3,7 @@
 #include "TestFramework.h"
 
 #include "Asset/Gltf.h"
+#include "Foundation/StringUtil.h"
 
 #include <cmath>
 #include <cstring>
@@ -42,25 +43,40 @@ void PutF(std::vector<u8>& b, float f) {
     Put32(b, v);
 }
 
-/// 앞(+Z)을 향한 삼각형 하나: (0,0,0) (1,0,0) (0,1,0), 법선 +Z. 인덱스는 u16. extensions 를 끼워 넣을 수 있다.
-std::vector<u8> Triangle(const std::string& extensions = "", const std::string& nodeExtra = "") {
+/// 앞(+Z)을 향한 삼각형 하나: (0,0,0) (1,0,0) (0,1,0), 법선 +Z. 인덱스는 u16.
+std::vector<u8> TriangleBin() {
     std::vector<u8> bin;
     for (float f : {0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f}) PutF(bin, f);   // 0..35 POSITION
     for (int i = 0; i < 3; ++i) for (float f : {0.f, 0.f, 1.f}) PutF(bin, f);     // 36..71 NORMAL
     for (u16 i : {u16{0}, u16{1}, u16{2}}) { bin.push_back(static_cast<u8>(i)); bin.push_back(0); }   // 72..77 u16
-    const std::string json =
-        R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],)"
-        R"("nodes":[{"mesh":0)" + nodeExtra + R"(}],)"
-        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"indices":2,"material":0}]}],)"
-        R"("materials":[{"name":"Red","pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1]},"alphaMode":"MASK","alphaCutoff":0.3}],)"
-        R"("buffers":[{"byteLength":80}],)"
-        R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":36},)"
-        R"({"buffer":0,"byteOffset":72,"byteLength":6}],)"
-        R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},)"
-        R"({"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"},)"
-        R"({"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"}])" +
-        extensions + "}";
-    return MakeGlb(json, bin);
+    return bin;
+}
+
+std::string TriangleJson(const std::string& extensions = "", const std::string& nodeExtra = "") {
+    return R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],)"
+           R"("nodes":[{"mesh":0)" + nodeExtra + R"(}],)"
+           R"("meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"indices":2,"material":0}]}],)"
+           R"("materials":[{"name":"Red","pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1]},"alphaMode":"MASK","alphaCutoff":0.3}],)"
+           R"("buffers":[{"byteLength":80}],)"
+           R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":36},)"
+           R"({"buffer":0,"byteOffset":72,"byteLength":6}],)"
+           R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},)"
+           R"({"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"},)"
+           R"({"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"}])" +
+           extensions + "}";
+}
+
+std::vector<u8> Triangle(const std::string& extensions = "", const std::string& nodeExtra = "") {
+    return MakeGlb(TriangleJson(extensions, nodeExtra), TriangleBin());
+}
+
+/// 삼각형 JSON 의 한 군데를 바꿔 GLB 를 만든다(길이가 바뀌어도 머리글이 맞게).
+std::vector<u8> TriangleEdited(const std::string& from, const std::string& to) {
+    std::string json = TriangleJson();
+    const usize at = json.find(from);
+    ALICE_ASSERT(at != std::string::npos, "fixture");
+    json.replace(at, from.size(), to);
+    return MakeGlb(json, TriangleBin());
 }
 
 bool Near(float a, float b) { return std::fabs(a - b) < 1e-5f; }
@@ -148,4 +164,79 @@ ALICE_TEST(Gltf, OutOfRangeIndexIsRejected) {
     auto r = asset::ParseGlb(glb, "idx.glb");
     ALICE_REQUIRE(!r.IsOk());
     ALICE_CHECK(r.Error().code == "asset.gltf.accessor");
+}
+
+// ── 리뷰(PR #9)에서 재현된 결함들 ─────────────────────────────────────────────
+
+ALICE_TEST(Gltf, ExtraTopLevelKeysStillLoad) {
+    // JSON 루트를 비-const 로 읽으면 없는 키("skins")가 끼워지며 벡터가 재할당되고,
+    // 먼저 받아 둔 nodes/meshes 참조가 허공을 가리켰다. 키 개수(용량)에 따라 나타나므로 여러 개수로 본다.
+    for (int extra = 0; extra < 40; ++extra) {
+        std::string ext;
+        for (int k = 0; k < extra; ++k) ext += ",\"x" + std::to_string(k) + "\":0";
+        auto r = asset::ParseGlb(Triangle(ext), "keys.glb");
+        ALICE_REQUIRE_MSG(r.IsOk(), Fmt("extra={} : {}", extra, r.IsOk() ? std::string() : r.Error().ToPretty()));
+        ALICE_CHECK_EQ(r.Value().triangleCount, 1u);
+    }
+}
+
+ALICE_TEST(Gltf, HugeAccessorCountIsRejectedNotOverflowed) {
+    // (count-1)*stride 가 넘쳐 경계 검사를 통과하던 값. 이제 곱하기 전에 나눗셈으로 거른다.
+    auto r = asset::ParseGlb(TriangleEdited(R"("bufferView":0,"componentType":5126,"count":3)",
+                                            R"("bufferView":0,"componentType":5126,"count":6148914691236517206)"), "ovf.glb");
+    ALICE_REQUIRE(!r.IsOk());
+    ALICE_CHECK(r.Error().code == "asset.gltf.accessor");
+    auto neg = asset::ParseGlb(TriangleEdited(R"("bufferView":0,"componentType":5126,"count":3)",
+                                              R"("bufferView":0,"componentType":5126,"count":-1)"), "neg.glb");
+    ALICE_REQUIRE(!neg.IsOk());
+    ALICE_CHECK(neg.Error().code == "asset.gltf.accessor");
+}
+
+ALICE_TEST(Gltf, AttributeCountMismatchIsRejected) {
+    // NORMAL 이 POSITION 보다 적다 — 예전엔 조용히 (0,1,0) 으로 채웠고, JOINTS/WEIGHTS 는 범위 밖을 읽었다.
+    auto r = asset::ParseGlb(TriangleEdited(R"("bufferView":1,"componentType":5126,"count":3)",
+                                            R"("bufferView":1,"componentType":5126,"count":2)"), "nrm.glb");
+    ALICE_REQUIRE(!r.IsOk());
+    ALICE_CHECK(r.Error().code == "asset.gltf.accessor");
+}
+
+ALICE_TEST(Gltf, BadByteStrideIsRejected) {
+    auto r = asset::ParseGlb(TriangleEdited(R"("byteOffset":0,"byteLength":36})", R"("byteOffset":0,"byteLength":36,"byteStride":13})"),
+                             "stride.glb");
+    ALICE_REQUIRE(!r.IsOk());
+    ALICE_CHECK(r.Error().code == "asset.gltf.accessor");
+}
+
+ALICE_TEST(Gltf, DeepNodeChainDoesNotOverflowTheStack) {
+    // 노드 i 의 자식이 i+1 인 20만 단 사슬. 재귀로 월드 행렬을 구하면 스택이 넘친다.
+    constexpr int kDepth = 200000;
+    std::string nodes = "[";
+    for (int i = 0; i < kDepth; ++i) {
+        if (i) nodes += ',';
+        nodes += i + 1 < kDepth ? "{\"translation\":[0,0.00001,0],\"children\":[" + std::to_string(i + 1) + "]}" : "{\"mesh\":0}";
+    }
+    nodes += "]";
+    auto r = asset::ParseGlb(TriangleEdited(R"("nodes":[{"mesh":0}])", "\"nodes\":" + nodes), "deep.glb");
+    ALICE_REQUIRE_MSG(r.IsOk(), r.IsOk() ? std::string() : r.Error().ToPretty());
+    // 조상 199999 개가 각각 0.00001 씩 올렸다 → 약 2.0
+    ALICE_CHECK(std::fabs(r.Value().primitives[0].vertices[0].py - 2.0f) < 0.01f);
+}
+
+ALICE_TEST(Gltf, ParentRotationAppliesAfterChildTranslation) {
+    // 행벡터: 월드 = 지역 × 부모. 자식이 +X 로 1 옮기고, 부모가 Y 축 90° 돈다(오른손: +X → -Z).
+    // 정점 (1,0,0) → 자식 (2,0,0) → 부모 (0,0,-2) → 엔진(X 거울) (0,0,-2). 순서가 바뀌면 (-1,0,-1).
+    auto r = asset::ParseGlb(TriangleEdited(R"("nodes":[{"mesh":0}])",
+                                            R"("nodes":[{"rotation":[0,0.70710678,0,0.70710678],"children":[1]},{"mesh":0,"translation":[1,0,0]}])"),
+                             "order.glb");
+    ALICE_REQUIRE_MSG(r.IsOk(), r.IsOk() ? std::string() : r.Error().ToPretty());
+    const auto& v = r.Value().primitives[0].vertices[1];
+    ALICE_CHECK(Near(v.px, 0) && Near(v.py, 0) && Near(v.pz, -2));
+}
+
+ALICE_TEST(Gltf, MirroredNodeKeepsOriginalWinding) {
+    // 노드가 이미 거울(scale -1)이면 명세상 감김이 뒤집혀 있다 — 우리 X 거울과 상쇄되므로 바꾸지 않는다.
+    auto r = asset::ParseGlb(Triangle("", R"(,"scale":[-1,1,1])"), "mirror.glb");
+    ALICE_REQUIRE(r.IsOk());
+    const auto& idx = r.Value().primitives[0].indices;
+    ALICE_CHECK(idx[0] == 0 && idx[1] == 1 && idx[2] == 2);
 }
