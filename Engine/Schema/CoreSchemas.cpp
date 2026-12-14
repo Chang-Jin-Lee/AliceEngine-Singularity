@@ -63,7 +63,10 @@ SchemaPtr MeshComponent() {
     return B::Map("alice/component/mesh/1")
         .Title("Mesh")
         .Describe("정적/스키닝 메시를 그린다")
-        .Field("asset", AssetRef(), "메시 애셋 경로").Require()
+        .Field("asset", AssetRef(),
+               "모델. 논리 이름(예: characters/guest — 그 PC 의 LocalAssets.yaml, 없으면 게임 폴더 Assets/<이름>.vrm|.glb) "
+               "또는 콘텐츠 루트 기준 파일 경로(.glb/.vrm)").Require()
+        .Field("fallback", Name(), "모델을 찾지 못했을 때만 보일 자식 액터 이름. 모델을 찾으면 그 자식(과 그 아래)은 숨긴다")
         .Field("materials", B::Seq(AssetRef()).Build(),
                "서브메시 순서대로의 머티리얼. 개수가 모자라면 마지막 것이 반복된다")
         .Field("castShadow", B::Bool(), "그림자를 드리울지").Default(Value{true})

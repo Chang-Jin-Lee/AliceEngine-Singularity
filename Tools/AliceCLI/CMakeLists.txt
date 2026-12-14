@@ -13,6 +13,7 @@ alice_executable(alice
         Commands_Doc.cpp
         Commands_Info.cpp
         Commands_Play.cpp
+        Commands_Asset.cpp
     DEPS
         Alice.Foundation
         Alice.Doc
@@ -20,4 +21,5 @@ alice_executable(alice
         Alice.Verbs
         Alice.RHI
         Alice.Play
+        Alice.Asset
 )

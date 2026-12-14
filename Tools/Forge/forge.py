@@ -161,7 +161,9 @@ def ask_w1(prompt: str, timeout_s: float = 900) -> str:
 
 
 def cmd_ask(a) -> int:
-    prompt = a.prompt if a.prompt != "-" else sys.stdin.read()
+    # stdin 은 바이트로 받아 UTF-8 로 푼다. Windows 의 sys.stdin 은 로캘 코드 페이지(cp949)로 풀어
+    # 한글이 서로게이트로 깨지고 json.dumps(...).encode() 에서 죽었다.
+    prompt = a.prompt if a.prompt != "-" else sys.stdin.buffer.read().decode("utf-8", errors="replace")
     if a.file:
         for f in a.file:
             p = Path(f)
@@ -222,16 +224,39 @@ SAFE_REF = re.compile(r"[0-9A-Za-z][0-9A-Za-z._/-]{0,99}")
 SAFE_GAME = re.compile(r"Games/[0-9A-Za-z._-]+")
 
 
-def w1_sync(ref: str | None) -> int:
-    ref = ref or local_head()
+def resolve_ref(ref: str | None) -> str:
+    """허브에서 커밋 SHA 로 바꾼다. w1 에는 같은 이름의 로컬 브랜치가 없을 수 있다
+    (예전엔 'git checkout --detach monday/…' 가 w1 에서 실패했는데도 다음 줄이 성공해 옛 코드로 검증했다)."""
+    if ref is None:
+        return local_head()
     if not SAFE_REF.fullmatch(ref):
         raise SystemExit(f"forge.w1.bad_ref: '{ref}' 는 커밋·브랜치 이름이 아니다")
+    for cand in (f"origin/{ref}", ref):
+        p = subprocess.run(["git", "rev-parse", "--verify", "--quiet", cand + "^{commit}"], cwd=ROOT,
+                           capture_output=True, text=True)
+        if p.returncode == 0:
+            sha = p.stdout.strip()
+            pushed = subprocess.run(["git", "branch", "-r", "--contains", sha], cwd=ROOT, capture_output=True,
+                                    text=True).stdout.strip()
+            if not pushed:
+                raise SystemExit(f"forge.w1.unpushed: {sha[:8]} 이 아직 push 되지 않았다. 먼저 push 하라")
+            return sha
+    raise SystemExit(f"forge.w1.unknown_ref: '{ref}' 를 허브 저장소에서 찾지 못했다 (git fetch 했는가?)")
+
+
+def w1_sync(ref: str | None) -> int:
+    sha = resolve_ref(ref)
+    # 네이티브 명령 실패는 pwsh 의 ErrorActionPreference 로 멈추지 않는다 → $LASTEXITCODE 를 매번 본다.
     code, out = w1_ps(PS_PRELUDE + rf"""
 New-Item -ItemType Directory -Force '{W1_ROOT}' | Out-Null
-if (-not (Test-Path '{W1_REPO}\.git')) {{ git clone --quiet '{REPO_URL}' '{W1_REPO}' }}
+if (-not (Test-Path '{W1_REPO}\.git')) {{ git clone --quiet '{REPO_URL}' '{W1_REPO}'; if ($LASTEXITCODE) {{ exit 1 }} }}
 Set-Location '{W1_REPO}'
 git fetch --quiet origin
-git checkout --quiet --detach {ref}
+if ($LASTEXITCODE) {{ Write-Output 'forge.w1.fetch_failed'; exit 1 }}
+git checkout --quiet --detach {sha}
+if ($LASTEXITCODE) {{ Write-Output 'forge.w1.checkout_failed: 작업 폴더에 고친 파일이 있는지 보라 (git status)'; exit 1 }}
+$head = (git rev-parse HEAD).Trim()
+if ($head -ne '{sha}') {{ Write-Output "forge.w1.wrong_head: $head"; exit 1 }}
 git log --oneline -1
 """, timeout=600)
     say(out.strip())

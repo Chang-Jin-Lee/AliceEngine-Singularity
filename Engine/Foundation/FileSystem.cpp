@@ -79,6 +79,26 @@ std::FILE* OpenFile(const std::string& path, const char* mode) {
 
 } // namespace
 
+Result<std::vector<u8>> ReadFileHead(const std::string& path, usize maxBytes) {
+    std::FILE* f = OpenFile(path, "rb");
+    if (!f) {
+        Diagnostic d = MakeError("fs.read_failed", Fmt("파일을 열 수 없다: {}", path));
+        d.file = path;
+        return d;
+    }
+    std::vector<u8> out(maxBytes);
+    const usize got = std::fread(out.data(), 1, maxBytes, f);
+    std::fclose(f);
+    out.resize(got);
+    return out;
+}
+
+i64 FileSize(const std::string& path) {
+    std::error_code ec;
+    const auto n = stdfs::file_size(ToPath(path), ec);
+    return ec ? -1 : static_cast<i64>(n);
+}
+
 bool Exists(const std::string& path) {
     std::error_code ec;
     return stdfs::exists(ToPath(path), ec);

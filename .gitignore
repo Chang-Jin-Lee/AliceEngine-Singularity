@@ -51,6 +51,8 @@ Thumbs.db
 
 # 개인 애셋 — 로컬 확인용 경로 매핑과 캐시는 절대 올리지 않는다 (Scripts/asset_guard.py 가 이중으로 막는다)
 Games/LocalAssets.yaml
+# 게임 폴더 안에 실수로 둔 것도 (엔진은 Games/LocalAssets.yaml 만 읽는다)
+Games/**/LocalAssets.yaml
 Games/**/.local/
 Games/**/Saved/
 __pycache__/

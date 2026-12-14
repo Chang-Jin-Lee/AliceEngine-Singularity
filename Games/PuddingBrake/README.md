@@ -48,6 +48,9 @@ build\bin\AlicePlayer.exe Games/PuddingBrake --replay="Drive*70" --shot=drive.pn
 
 ## 현재 제한
 
-- 직원·손님은 기본 도형이다. 다음 단계에서 glTF/VRM 캐릭터(로컬은 개인 애셋, 저장소는 공개 CC0 대체물)로 바꾼다.
+- 손님은 VRoid 공식 샘플 캐릭터(`Assets/characters/guest.vrm`, 출처는 `Assets/characters/CREDITS.md`)다.
+- 직원(`characters/server`)은 저장소에 모델이 없다. 그 PC 의 `Games/LocalAssets.yaml` 에 적으면 그 모델을,
+  없으면 기본 도형을 그린다. 손님도 `characters/guest` 를 적으면 개인 모델이 이긴다.
+- 모델은 바인드 포즈(팔만 내림)로 서 있다. 걷기·표정 애니메이션은 아직 없다.
 - 기록 저장·정차점 스티커·코스 B1~D1·언어 전환·흔들림 설정은 아직 없다.
 - 그림자 없음(반램버트 + 반구 앰비언트만).

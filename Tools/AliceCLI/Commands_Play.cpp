@@ -40,6 +40,10 @@ int RunPlay(const Args& args) {
     if (args.Has("check")) {
         PrintLine(Fmt("{}: 불러오기·검증 통과 (고정 스텝 {}Hz)", game->Name(),
                       static_cast<i64>(1.0 / game->FixedDelta() + 0.5)));
+        if (game->LocalAssetCount() > 0) {
+            PrintLine(Fmt("  개인 모델 {}개를 이 PC 의 LocalAssets.yaml 에서 쓴다 (저장소에는 없다)",
+                          static_cast<u64>(game->LocalAssetCount())));
+        }
     }
 
     bool ok = true;

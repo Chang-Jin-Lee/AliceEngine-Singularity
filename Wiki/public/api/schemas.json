@@ -76,7 +76,7 @@
       "short": "mesh",
       "title": "Mesh",
       "description": "정적/스키닝 메시를 그린다",
-      "fields": 6
+      "fields": 7
     },
     {
       "id": "alice/component/particles/1",

@@ -9,6 +9,8 @@
 //      숫자 HUD 는 캐시가 늘어나므로 오래 안 쓴 항목을 버린다.
 #include "Render/Renderer.h"
 
+#include "Asset/Gltf.h"
+
 #include "Foundation/Log.h"
 #include "Foundation/StringUtil.h"
 
@@ -210,6 +212,81 @@ struct ObjectCB {
     Mat4 world;
     Vec4 color;
 };
+
+// 모델(glTF/VRM): 텍스처 × 기본색 × 틴트. 조명은 기본 도형과 같은 반램버트 + 반구 앰비언트에
+// 캐릭터가 납작해 보이지 않게 그림자 쪽을 덜 어둡게(툰 쪽으로) 눌렀다.
+const char* kMeshHlsl = R"(
+cbuffer Frame : register(b0) {
+    row_major float4x4 viewProj;
+    float4 lightDir;
+    float4 lightColor;
+    float4 ambient;
+    float4 cameraPos;
+    float4 fog;
+    float4 fogColor;
+};
+cbuffer Object : register(b1) {
+    row_major float4x4 world;
+    float4 color;
+    float4 params;   // x: 0 불투명 1 마스크 2 반투명, y: 컷오프, z: 텍스처 있음
+};
+Texture2D tex : register(t0);
+SamplerState samp : register(s0);
+struct VSIn { float3 pos : POSITION; float3 nrm : NORMAL; float2 uv : TEXCOORD0; };
+struct VSOut { float4 pos : SV_Position; float3 wpos : TEXCOORD0; float3 nrm : TEXCOORD1; float2 uv : TEXCOORD2; };
+VSOut VSMain(VSIn i) {
+    VSOut o;
+    float4 w = mul(float4(i.pos, 1), world);
+    o.wpos = w.xyz;
+    o.pos = mul(w, viewProj);
+    float3 sx = world[0].xyz, sy = world[1].xyz, sz = world[2].xyz;
+    o.nrm = normalize(i.nrm.x * sx / max(dot(sx, sx), 1e-6) + i.nrm.y * sy / max(dot(sy, sy), 1e-6)
+                    + i.nrm.z * sz / max(dot(sz, sz), 1e-6));
+    o.uv = i.uv;
+    return o;
+}
+float3 ToLinear(float3 c) { return pow(max(c, 0), 2.2); }
+float4 PSMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
+    float4 albedo = color;
+    if (params.z > 0.5) albedo *= tex.Sample(samp, i.uv);
+    if (params.x > 0.5 && params.x < 1.5) clip(albedo.a - params.y);
+    float3 n = normalize(i.nrm) * (front ? 1 : -1);
+    float3 L = normalize(-lightDir.xyz);
+    float ndl = dot(n, L);
+    float diffuse = smoothstep(-0.25, 0.35, ndl) * 0.55 + 0.45;   // 툰 쪽 계단 — 얼굴이 얼룩지지 않게
+    float hemi = n.y * 0.5 + 0.5;
+    float3 amb = ToLinear(ambient.rgb) * lerp(0.7, 1.0, hemi);
+    float3 lit = ToLinear(albedo.rgb) * (amb * 0.6 + ToLinear(lightColor.rgb) * diffuse * 0.75);
+    float d = length(cameraPos.xyz - i.wpos);
+    lit = lerp(lit, ToLinear(fogColor.rgb), saturate((d - fog.x) / max(fog.y - fog.x, 1e-3)));
+    float a = params.x > 1.5 ? albedo.a : 1;
+    return float4(pow(lit, 1.0 / 2.2) * a, a);   // 미리 곱한 알파
+}
+)";
+
+struct MeshCB {
+    Mat4 world;
+    Vec4 color;
+    Vec4 params;
+};
+
+struct GpuModel {
+    struct Part {
+        ComPtr<ID3D11Buffer> vb, ib;
+        UINT indexCount = 0;
+        i32 material = -1;
+    };
+    struct Material {
+        ComPtr<ID3D11ShaderResourceView> srv;
+        Vec4 baseColor{1, 1, 1, 1};
+        asset::AlphaMode alpha = asset::AlphaMode::Opaque;
+        float cutoff = 0.5f;
+    };
+    std::vector<Part> parts;
+    std::vector<Material> materials;
+    bool failed = false;
+};
+
 struct QuadCB {
     Vec4 rect, tint;
 };
@@ -264,6 +341,14 @@ struct Renderer::Impl {
     ComPtr<ID3D11BlendState> opaque, premul;
     ComPtr<ID3D11SamplerState> sampler;
     std::map<std::string, GpuMesh, std::less<>> meshes;
+    std::map<std::string, GpuModel, std::less<>> models;
+    ComPtr<ID3D11VertexShader> meshVs;
+    ComPtr<ID3D11PixelShader> meshPs;
+    ComPtr<ID3D11InputLayout> meshLayout;
+    ComPtr<ID3D11Buffer> meshCb;
+    ComPtr<ID3D11SamplerState> samplerWrap;
+    ComPtr<ID3D11DepthStencilState> depthRead;
+    ComPtr<IWICImagingFactory> wic;
 
     std::unordered_map<std::string, TextEntry> textCache;
     u64 frameIndex = 0;
@@ -412,6 +497,18 @@ struct Renderer::Impl {
         if (Status s = Compile(kSceneHlsl, "PSMain", "ps_5_0", ps); !s) return s;
         if (Status s = Compile(kTextHlsl, "VSMain", "vs_5_0", tvs); !s) return s;
         if (Status s = Compile(kTextHlsl, "PSMain", "ps_5_0", tps); !s) return s;
+        ComPtr<ID3DBlob> mvs, mps;
+        if (Status s = Compile(kMeshHlsl, "VSMain", "vs_5_0", mvs); !s) return s;
+        if (Status s = Compile(kMeshHlsl, "PSMain", "ps_5_0", mps); !s) return s;
+        device->CreateVertexShader(mvs->GetBufferPointer(), mvs->GetBufferSize(), nullptr, &meshVs);
+        device->CreatePixelShader(mps->GetBufferPointer(), mps->GetBufferSize(), nullptr, &meshPs);
+        const D3D11_INPUT_ELEMENT_DESC mil[] = {
+            {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+            {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
+            {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        };
+        device->CreateInputLayout(mil, 3, mvs->GetBufferPointer(), mvs->GetBufferSize(), &meshLayout);
+        meshCb = MakeCb(sizeof(MeshCB));
         device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &sceneVs);
         device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &scenePs);
         device->CreateVertexShader(tvs->GetBufferPointer(), tvs->GetBufferSize(), nullptr, &textVs);
@@ -458,6 +555,15 @@ struct Renderer::Impl {
         sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
         sd.MaxLOD = D3D11_FLOAT32_MAX;
         device->CreateSamplerState(&sd, &sampler);
+        sd.Filter = D3D11_FILTER_ANISOTROPIC;
+        sd.MaxAnisotropy = 8;
+        sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+        device->CreateSamplerState(&sd, &samplerWrap);
+        D3D11_DEPTH_STENCIL_DESC rd2{};
+        rd2.DepthEnable = TRUE;
+        rd2.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+        rd2.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+        device->CreateDepthStencilState(&rd2, &depthRead);
         return Status::Ok();
     }
 
@@ -572,6 +678,144 @@ struct Renderer::Impl {
         ++stats.textQuads;
     }
 
+    /// PNG/JPEG 바이트 → 밉맵이 있는 RGBA 텍스처. WIC(Windows 기본)로 디코드한다.
+    ComPtr<ID3D11ShaderResourceView> LoadTexture(const asset::ModelImage& img) {
+        if (img.bytes.empty()) return nullptr;
+        if (!wic) {
+            CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)))) return nullptr;
+        }
+        ComPtr<IWICStream> stream;
+        ComPtr<IWICBitmapDecoder> decoder;
+        ComPtr<IWICBitmapFrameDecode> frame;
+        ComPtr<IWICFormatConverter> conv;
+        if (FAILED(wic->CreateStream(&stream))) return nullptr;
+        if (FAILED(stream->InitializeFromMemory(const_cast<BYTE*>(img.bytes.data()), static_cast<DWORD>(img.bytes.size())))) return nullptr;
+        if (FAILED(wic->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder))) return nullptr;
+        if (FAILED(decoder->GetFrame(0, &frame))) return nullptr;
+        if (FAILED(wic->CreateFormatConverter(&conv))) return nullptr;
+        if (FAILED(conv->Initialize(frame.Get(), GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, nullptr, 0,
+                                    WICBitmapPaletteTypeCustom))) return nullptr;
+        UINT w = 0, h = 0;
+        conv->GetSize(&w, &h);
+        if (!w || !h || w > 16384 || h > 16384) return nullptr;
+        std::vector<u8> pixels(static_cast<usize>(w) * h * 4);
+        if (FAILED(conv->CopyPixels(nullptr, w * 4, static_cast<UINT>(pixels.size()), pixels.data()))) return nullptr;
+
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = w;
+        td.Height = h;
+        td.MipLevels = 0;   // 전체 밉 체인 — 화면에서 작게 보일 때 반짝임을 막는다
+        td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT;
+        td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+        td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+        ComPtr<ID3D11Texture2D> tex;
+        if (FAILED(device->CreateTexture2D(&td, nullptr, &tex))) return nullptr;
+        ctx->UpdateSubresource(tex.Get(), 0, nullptr, pixels.data(), w * 4, 0);
+        ComPtr<ID3D11ShaderResourceView> srv;
+        if (FAILED(device->CreateShaderResourceView(tex.Get(), nullptr, &srv))) return nullptr;
+        ctx->GenerateMips(srv.Get());
+        return srv;
+    }
+
+    GpuModel& Model(const std::string& path) {
+        auto it = models.find(path);
+        if (it != models.end()) return it->second;
+        GpuModel& gm = models[path];
+        auto r = asset::LoadModel(path);
+        if (!r) {
+            gm.failed = true;
+            ALICE_LOG_ERROR("render", "render.model.load_failed")
+                .Msg(r.Error().message)
+                .F("path", path)
+                .F("code", r.Error().code);
+            return gm;
+        }
+        const asset::Model& m = r.Value();
+        std::vector<ComPtr<ID3D11ShaderResourceView>> images(m.images.size());
+        for (const asset::ModelMaterial& mat : m.materials) {
+            GpuModel::Material g;
+            g.baseColor = mat.baseColor;
+            g.alpha = mat.alpha;
+            g.cutoff = mat.alphaCutoff;
+            if (mat.image >= 0 && static_cast<usize>(mat.image) < images.size()) {
+                auto& slot = images[static_cast<usize>(mat.image)];
+                if (!slot) slot = LoadTexture(m.images[static_cast<usize>(mat.image)]);
+                g.srv = slot;
+            }
+            gm.materials.push_back(std::move(g));
+        }
+        for (const asset::ModelPrimitive& p : m.primitives) {
+            if (p.vertices.empty() || p.indices.empty()) continue;
+            GpuModel::Part part;
+            D3D11_BUFFER_DESC bd{};
+            bd.Usage = D3D11_USAGE_IMMUTABLE;
+            bd.ByteWidth = static_cast<UINT>(p.vertices.size() * sizeof(asset::ModelVertex));
+            bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+            D3D11_SUBRESOURCE_DATA init{p.vertices.data(), 0, 0};
+            device->CreateBuffer(&bd, &init, &part.vb);
+            bd.ByteWidth = static_cast<UINT>(p.indices.size() * sizeof(u32));
+            bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+            init.pSysMem = p.indices.data();
+            device->CreateBuffer(&bd, &init, &part.ib);
+            part.indexCount = static_cast<UINT>(p.indices.size());
+            part.material = p.material;
+            gm.parts.push_back(std::move(part));
+        }
+        ALICE_LOG_INFO("render", "render.model.loaded")
+            .Msg("모델을 읽었다")
+            .F("path", path)
+            .F("triangles", static_cast<u64>(m.triangleCount))
+            .F("parts", static_cast<u64>(gm.parts.size()));
+        return gm;
+    }
+
+    /// 모델 그리기: 불투명·마스크를 먼저(깊이 씀), 반투명을 나중에(깊이 읽기만, 미리 곱한 알파).
+    void DrawModels(const play::Frame& f) {
+        if (f.meshes.empty()) return;
+        ctx->IASetInputLayout(meshLayout.Get());
+        ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        ctx->VSSetShader(meshVs.Get(), nullptr, 0);
+        ctx->PSSetShader(meshPs.Get(), nullptr, 0);
+        ID3D11Buffer* cbs[2] = {frameCb.Get(), meshCb.Get()};
+        ctx->VSSetConstantBuffers(0, 2, cbs);
+        ctx->PSSetConstantBuffers(0, 2, cbs);
+        ctx->PSSetSamplers(0, 1, samplerWrap.GetAddressOf());
+        for (int pass = 0; pass < 2; ++pass) {
+            ctx->OMSetDepthStencilState(pass == 0 ? depthOn.Get() : depthRead.Get(), 0);
+            ctx->OMSetBlendState(pass == 0 ? opaque.Get() : premul.Get(), nullptr, 0xffffffff);
+            for (const play::DrawMesh& dm : f.meshes) {
+                GpuModel& gm = Model(dm.asset);
+                if (gm.failed) continue;
+                for (const GpuModel::Part& part : gm.parts) {
+                    const GpuModel::Material* mat =
+                        part.material >= 0 && static_cast<usize>(part.material) < gm.materials.size()
+                            ? &gm.materials[static_cast<usize>(part.material)] : nullptr;
+                    const asset::AlphaMode mode = mat ? mat->alpha : asset::AlphaMode::Opaque;
+                    if ((mode == asset::AlphaMode::Blend) != (pass == 1)) continue;
+                    MeshCB cb;
+                    cb.world = dm.world;
+                    const Vec4 base = mat ? mat->baseColor : Vec4{1, 1, 1, 1};
+                    cb.color = {base.x * dm.tint.x, base.y * dm.tint.y, base.z * dm.tint.z, base.w * dm.tint.w};
+                    cb.params = {static_cast<float>(mode), mat ? mat->cutoff : 0.5f, mat && mat->srv ? 1.0f : 0.0f, 0};
+                    Upload(meshCb.Get(), cb);
+                    ID3D11ShaderResourceView* srv = mat ? mat->srv.Get() : nullptr;
+                    ctx->PSSetShaderResources(0, 1, &srv);
+                    const UINT stride = sizeof(asset::ModelVertex), offset = 0;
+                    ctx->IASetVertexBuffers(0, 1, part.vb.GetAddressOf(), &stride, &offset);
+                    ctx->IASetIndexBuffer(part.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+                    ctx->DrawIndexed(part.indexCount, 0, 0);
+                    ++stats.drawCalls;
+                }
+            }
+        }
+        ID3D11ShaderResourceView* none = nullptr;
+        ctx->PSSetShaderResources(0, 1, &none);
+    }
+
     void Draw(const play::Frame& f) {
         ++frameIndex;
         stats = {};
@@ -628,6 +872,8 @@ struct Renderer::Impl {
             ++stats.drawCalls;
         }
 
+        DrawModels(f);
+
         // 해상 후 백버퍼에 글자를 얹는다.
         ComPtr<ID3D11Texture2D> back = BackBuffer();
         ctx->ResolveSubresource(back.Get(), 0, msaaColor.Get(), 0, DXGI_FORMAT_B8G8R8A8_UNORM);
@@ -681,11 +927,10 @@ struct Renderer::Impl {
         if (FAILED(hr)) return HrError("스크린샷 Map", hr);
 
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-        ComPtr<IWICImagingFactory> wic;
         ComPtr<IWICStream> stream;
         ComPtr<IWICBitmapEncoder> enc;
         ComPtr<IWICBitmapFrameEncode> frame;
-        hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic));
+        hr = wic ? S_OK : CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic));
         if (SUCCEEDED(hr)) hr = wic->CreateStream(&stream);
         if (SUCCEEDED(hr)) hr = stream->InitializeFromFilename(Widen(path).c_str(), GENERIC_WRITE);
         if (SUCCEEDED(hr)) hr = wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &enc);

@@ -42,7 +42,7 @@ struct DrawPrimitive {
 };
 
 struct DrawMesh {
-    std::string  asset;      ///< 게임 폴더 기준 경로 또는 논리 이름 (LocalAssets 로 해석)
+    std::string  asset;      ///< 해석된 모델 파일 경로(.glb/.vrm). Game 이 LocalAssets → Assets/ 순으로 찾았다
     math::Mat4   world;
     math::Vec4   tint{1, 1, 1, 1};
 };
@@ -117,6 +117,8 @@ public:
     const std::string& Directory() const;
     /// project.yaml 의 contentRoot. behavior·sound 경로의 기준이다.
     const std::string& ContentRoot() const;
+    /// 그 PC 의 LocalAssets.yaml 로 해석된 개인 모델 수. 스크린샷 등을 공개할 때 확인한다.
+    u32 LocalAssetCount() const;
     f64  FixedDelta() const;
     u64  TickCount() const;
     math::Vec2i WindowSize() const;

@@ -6,6 +6,7 @@
 
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace alice {
@@ -62,10 +63,15 @@ namespace detail {
     void FormatAppend(std::string& out, f32 v);
     void FormatAppend(std::string& out, f64 v);
     void FormatAppend(std::string& out, const void* v);
-#if defined(_MSC_VER)
-    inline void FormatAppend(std::string& out, unsigned long v) { FormatAppend(out, static_cast<u64>(v)); }
-    inline void FormatAppend(std::string& out, long v)          { FormatAppend(out, static_cast<i64>(v)); }
-#endif
+    /// 위에 없는 정수형(usize 가 macOS 에선 unsigned long, MSVC 에선 long 이 32비트 …)은 여기로 온다.
+    /// 플랫폼마다 usize/u64 의 실제 타입이 달라 오버로드가 모호해지는 일이 반복돼서 한 군데서 끝낸다.
+    template <class T>
+        requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T, char> &&
+                 !std::is_same_v<T, i32> && !std::is_same_v<T, i64> && !std::is_same_v<T, u32> && !std::is_same_v<T, u64>)
+    inline void FormatAppend(std::string& out, T v) {
+        if constexpr (std::is_signed_v<T>) FormatAppend(out, static_cast<i64>(v));
+        else FormatAppend(out, static_cast<u64>(v));
+    }
 
     /// 자리표시자 하나를 찾아 out 에 앞부분을 밀어넣고, 남은 포맷 문자열을 돌려준다.
     std::string_view FormatNext(std::string& out, std::string_view fmt, bool& found);
