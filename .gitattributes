@@ -12,3 +12,7 @@
 *.vrm    binary
 *.fbx    binary
 *.mesh   binary
+
+# 골든 입력의 탭·끝 공백은 의도한 결함이다. git diff/apply 의 공백 경고 대상에서 뺀다.
+# eol=lf 는 위의 * 규칙을 그대로 따른다(열 계산이 플랫폼마다 달라지면 안 된다).
+Engine/Tests/Golden/** -whitespace

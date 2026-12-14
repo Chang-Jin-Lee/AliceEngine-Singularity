@@ -16,6 +16,9 @@
 // 진단 코드가 사라진 상태로 골든을 갱신해도 이 줄이 빨갛게 남는다(안정 식별자 보호).
 // 힌트가 있던 진단의 힌트가 비는 것도 갱신으로 덮이지 않는다(절대 규칙 1).
 //
+// 사례를 더하거나 지우면 Golden/CASES.txt 도 손으로 고친다. 사례가 조용히 빠지는 것을 막는다.
+// 입력은 공백 하나가 결함일 수 있다. .editorconfig 가 이 폴더의 공백 정리를 끈다.
+//
 // 갱신
 //   Alice.Tests --filter=DiagnosticsGolden --update-golden
 // 갱신한 골든은 PR diff 에 그대로 보인다. 리뷰어는 진단 문구의 변화를 그 diff 로 본다.
@@ -335,19 +338,47 @@ void Compare(test::Context& aliceCtx, const std::vector<Record>& expected,
     }
 }
 
-/// 같은 코드의 k 번째 진단끼리 짝지어, 골든에는 힌트가 있는데 지금은 없는 코드를 모은다.
-/// 순서가 아니라 코드별 출현 순번으로 짝짓는다 — 진단 순서만 바뀐 갱신을 막지 않도록.
+/// 골든에는 힌트가 있었는데 지금은 없는 진단을 모은다. 세 갈래로 본다.
+///   1. 같은 코드의 k 번째끼리 — 코드는 그대로인데 힌트만 빈 경우
+///   2. 같은 위치(줄:열)끼리 — 힌트 있던 진단이 같은 자리에서 힌트 없는 다른 코드로 바뀐 경우
+///   3. 힌트 있는 진단의 개수 — 위 둘로 짝이 안 지어지는 나머지(위치까지 바뀌며 코드가 바뀐 경우)
+/// 순서로 짝짓지 않는다 — 진단 순서만 바뀐 갱신을 막지 않도록.
 std::vector<std::string> LostHints(const std::vector<Record>& expected, const std::vector<Record>& actual) {
-    std::map<std::string, std::vector<const Record*>> now;
-    for (const Record& r : actual) now[r.code].push_back(&r);
-
     std::vector<std::string> lost;
+
+    std::map<std::string, std::vector<const Record*>> byCode;
+    std::map<std::pair<u32, u32>, std::vector<const Record*>> byLocation;
+    for (const Record& r : actual) {
+        byCode[r.code].push_back(&r);
+        byLocation[{r.line, r.column}].push_back(&r);
+    }
+
     std::map<std::string, usize> seen;
     for (const Record& e : expected) {
         const usize k = seen[e.code]++;
-        const auto it = now.find(e.code);
-        if (e.hint.empty() || it == now.end() || k >= it->second.size()) continue;
-        if (it->second[k]->hint.empty()) lost.push_back(e.code);
+        if (e.hint.empty()) continue;
+
+        const auto code = byCode.find(e.code);
+        if (code != byCode.end() && k < code->second.size()) {
+            if (code->second[k]->hint.empty()) lost.push_back(e.code);
+            continue;
+        }
+        // 그 코드가 사라졌다. 같은 자리에 무엇이 남았는지 본다.
+        const auto here = byLocation.find({e.line, e.column});
+        if (here == byLocation.end()) continue;
+        const bool anyHint = std::any_of(here->second.begin(), here->second.end(),
+                                         [](const Record* r) { return !r->hint.empty(); });
+        if (!anyHint) {
+            lost.push_back(Fmt("{} @{} → {}", e.code, Location(e), here->second.front()->code));
+        }
+    }
+
+    auto hinted = [](const std::vector<Record>& records) {
+        return static_cast<usize>(std::count_if(records.begin(), records.end(),
+                                                [](const Record& r) { return !r.hint.empty(); }));
+    };
+    if (lost.empty() && hinted(actual) < hinted(expected)) {
+        lost.push_back(Fmt("힌트 있는 진단 {}개 → {}개", hinted(expected), hinted(actual)));
     }
     return lost;
 }
@@ -476,6 +507,63 @@ ALICE_TEST(DiagnosticsGoldenSuite, EveryGoldenHasAnInput) {
     for (const std::string& golden : ListGoldenTree(false)) {
         const std::string input = golden.substr(0, golden.size() - kGoldenSuffix.size());
         ALICE_CHECK_MSG(fs::IsFile(input), Fmt("입력 없는 골든: {}", RelativeName(golden)));
+    }
+}
+
+ALICE_TEST(DiagnosticsGoldenSuite, ManifestListsEveryCase) {
+    // 사례 하나를 입력·골든째로 지우면 사례별 테스트는 그냥 사라지고, 코드가 다른 사례에도
+    // 있으면 StableCodes 도 초록이다. 손으로 관리하는 목록과 실제 파일을 맞춰 본다.
+    // --update-golden 은 이 목록을 쓰지 않는다.
+    const std::string manifestPath = fs::Join(GoldenRoot(), "CASES.txt");
+    Result<std::string> read = fs::ReadTextFile(manifestPath);
+    ALICE_REQUIRE_MSG(read.IsOk(), Fmt("사례 목록이 없다: {}", manifestPath));
+
+    std::set<std::string> listed;
+    const std::string text = StripCarriageReturns(*read);
+    usize pos = 0;
+    while (pos < text.size()) {
+        usize end = text.find('\n', pos);
+        if (end == std::string::npos) end = text.size();
+        const std::string_view line = Trim(std::string_view(text).substr(pos, end - pos));
+        pos = end + 1;
+        if (line.empty() || StartsWith(line, "#")) continue;
+        listed.insert(std::string(line));
+    }
+
+    std::set<std::string> present;
+    for (const std::string& input : ListGoldenTree(true)) present.insert(RelativeName(input));
+
+    for (const std::string& name : listed) {
+        ALICE_CHECK_MSG(present.count(name) != 0,
+                        Fmt("CASES.txt 의 사례가 없다: {} — 지운 것이 의도라면 목록에서도 지워라", name));
+    }
+    for (const std::string& name : present) {
+        ALICE_CHECK_MSG(listed.count(name) != 0,
+                        Fmt("CASES.txt 에 없는 사례: {} — 목록에 추가하라", name));
+    }
+}
+
+ALICE_TEST(DiagnosticsGoldenSuite, WhitespaceSensitiveInputsAreIntact) {
+    // 이 두 입력은 공백 자체가 결함이다. 편집기가 저장하며 탭을 공백으로 바꾸거나 끝 공백을 지우고
+    // 마지막 줄바꿈을 넣으면 진단 위치가 바뀌고, --update-golden 은 그 위치를 그대로 받아 적는다.
+    // .editorconfig 가 막지만, 막지 못한 편집기에 대비해 바이트를 직접 고정한다.
+    struct Fragile {
+        const char*      name;
+        std::string_view bytes;
+    };
+    static constexpr Fragile kFragile[] = {
+        {"Yaml/tab_indent.yaml",
+         "# expect: doc.parse.tab_indent\nschema: alice/material/1\nname: Steel\nparams:\n\tmetallic: 1.0\n"},
+        {"Json/unexpected_end.json",
+         "// expect: doc.json.unexpected_end\n{ \"schema\": \"alice/material/1\", \"name\": "},
+    };
+    for (const Fragile& f : kFragile) {
+        Result<std::string> read = fs::ReadTextFile(fs::Join(GoldenRoot(), f.name));
+        ALICE_CHECK_MSG(read.IsOk(), Fmt("입력이 없다: {}", f.name));
+        if (read.IsErr()) continue;
+        ALICE_CHECK_MSG(*read == f.bytes,
+                        Fmt("{} 의 바이트가 바뀌었다. 탭·끝 공백·마지막 줄바꿈이 결함 자체다 — 편집기 저장을 되돌려라",
+                            f.name));
     }
 }
 
