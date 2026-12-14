@@ -35,7 +35,8 @@ std::vector<i16> SynthesizeTone(std::string_view wave, f64 f0, f64 f1, f64 durat
         const f64 t = static_cast<f64>(i) / kRate;
         const f64 k = n > 1 ? static_cast<f64>(i) / static_cast<f64>(n - 1) : 0;
         // 지수 보간 — 귀는 주파수를 로그로 듣는다.
-        const f64 f = f0 * std::pow(std::max(f1, 1.0) / std::max(f0, 1.0), k);
+        // 시작 주파수 0 이면 위상이 안 움직여 무음이 된다 — 배율에도 같은 하한을 쓴다.
+        const f64 f = std::max(f0, 1.0) * std::pow(std::max(f1, 1.0) / std::max(f0, 1.0), k);
         phase += f / kRate;
         phase -= std::floor(phase);
         f64 s;
@@ -62,7 +63,11 @@ std::vector<i16> LoadWav16(const std::string& path) {
     auto bytes = fs::ReadBinaryFile(path);
     if (!bytes || bytes->size() < 44) return {};
     const std::vector<u8>& b = bytes.Value();
-    auto u32at = [&](usize o) { return static_cast<u32>(b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)); };
+    // u32 로 올린 뒤 민다. int 로 승격된 채 << 24 하면 128 이상 바이트가 부호 비트에 닿는다.
+    auto u32at = [&](usize o) {
+        return static_cast<u32>(b[o]) | (static_cast<u32>(b[o + 1]) << 8) | (static_cast<u32>(b[o + 2]) << 16) |
+               (static_cast<u32>(b[o + 3]) << 24);
+    };
     auto u16at = [&](usize o) { return static_cast<u16>(b[o] | (b[o + 1] << 8)); };
     if (std::memcmp(b.data(), "RIFF", 4) != 0 || std::memcmp(b.data() + 8, "WAVE", 4) != 0) return {};
     usize p = 12;
@@ -181,8 +186,16 @@ void SynthAudio::Play(const std::string& path, f64 volume) {
     if (waveOutOpen(&v->out, WAVE_MAPPER, &wf, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) return;
     v->hdr.lpData = reinterpret_cast<LPSTR>(v->pcm.data());
     v->hdr.dwBufferLength = static_cast<DWORD>(v->pcm.size() * sizeof(i16));
-    waveOutPrepareHeader(v->out, &v->hdr, sizeof(WAVEHDR));
-    waveOutWrite(v->out, &v->hdr, sizeof(WAVEHDR));
+    if (waveOutPrepareHeader(v->out, &v->hdr, sizeof(WAVEHDR)) != MMSYSERR_NOERROR) {
+        waveOutClose(v->out);
+        return;
+    }
+    if (waveOutWrite(v->out, &v->hdr, sizeof(WAVEHDR)) != MMSYSERR_NOERROR) {
+        // 실패하면 WHDR_DONE 이 영영 서지 않아 Update 가 이 보이스를 못 치운다(장치 누수 + 12개 상한에 갇힘).
+        waveOutUnprepareHeader(v->out, &v->hdr, sizeof(WAVEHDR));
+        waveOutClose(v->out);
+        return;
+    }
     m_impl->voices.push_back(std::move(v));
 #else
     (void)volume;
