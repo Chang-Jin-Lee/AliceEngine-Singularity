@@ -1,7 +1,7 @@
 # SEE-02 · CI 파이프라인
 
 ```
-상태: 진행중
+상태: 리뷰
 크기: M
 선행: 없음
 담당: Claude (hub, seeho/SEE-02-ci)
@@ -18,12 +18,12 @@ GitHub Actions. Windows / Linux / macOS 세 플랫폼.
 
 ## 완료 기준
 
-- [ ] 세 플랫폼 빌드 (경고를 에러로)
-- [ ] 테스트 실행
-- [ ] `alice check Samples --json` 오류 0
-- [ ] `alice fmt Samples --check` 통과
-- [ ] PR 에 Agent 가 적혀 있는지 검사
-- [ ] 빌드 시간 5분 이내
+- [x] 세 플랫폼 빌드 (경고를 에러로)
+- [x] 테스트 실행
+- [x] `alice check Samples --json` 오류 0
+- [x] `alice fmt Samples --check` 통과
+- [x] PR 에 Agent 가 적혀 있는지 검사
+- [x] 빌드 시간 5분 이내
 
 ## 건드리는 파일
 

@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# PR 본문이 개발 규칙을 지키는지 본다.
+#
+#   1. "PR 에 역할이 적혀 있다"     — Agent: <역할>
+#   2. "PR 이 묻는 넷이 있다"       — 왜 / 대안 / 장단점 / 달라진 것
+#
+# ci.yml 에서 떼어 낸 이유: 본문을 고치면(edited) 다시 검사해야 한다. 예전에는
+# ci.yml 안에 있어서 본문을 고쳐도 빨간 표시가 남았고, 다시 돌리려면 커밋을 하나 더
+# 올려야 했다. ci.yml 에 edited 를 걸면 본문 한 글자에 세 플랫폼 빌드가 다시 돈다.
+
+name: PR 규칙
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  conventions:
+    name: 개발 규칙
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # 본문만 본다. 저장소를 받을 필요가 없다.
+      # 본문은 반드시 env 로 넘긴다. run 안에 ${{ }} 로 넣으면 본문이 셸 코드가 된다.
+      - name: PR 에 Agent 가 적혀 있는가
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if ! printf '%s\n' "$BODY" | grep -qiE '^\s*Agent:\s*(Alice|Sidney|Monday|Chrono|Seeho)\b'; then
+            echo "::error title=Agent 없음::PR 본문에 'Agent: <역할>' 줄이 없다. 역할은 Alice · Sidney · Monday · Chrono · Seeho 중 하나다. 본문을 고치면 이 검사가 다시 돈다."
+            exit 1
+          fi
+
+      - name: 필수 항목이 있는가
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          missing=""
+          for section in "왜 이렇게 만들었는가" "다르게 만들 방법은 없었는가" "장점과 단점" "이전과 무엇이 달라졌는가"; do
+            # 제목이 있는지만 본다. 내용이 충분한지는 리뷰어(Seeho)가 본다.
+            if ! printf '%s\n' "$BODY" | grep -qF "$section"; then
+              missing="$missing%0A  - $section"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=PR 항목 누락::PR 에 다음 항목이 없다:$missing"
+            exit 1
+          fi

@@ -5,8 +5,11 @@
 #   1. "클론하면 바로 빌드된다"  — 서드파티 설치 단계가 없다
 #   2. "경고 0"                 — -Werror 로 강제
 #   3. "콘텐츠가 항상 유효하다"   — alice check 가 샘플을 검사
-#   4. "PR 에 역할이 적혀 있다"   — 개발 규칙의 1번
-#   5. "백로그 표가 실제와 같다"   — Scripts/backlog.py --check
+#   4. "백로그 표가 실제와 같다"   — Scripts/backlog.py --check
+#   5. "빌드는 5분 안에 끝난다"   — timeout-minutes 로 강제
+#
+# "PR 에 역할이 적혀 있다"(개발 규칙 1번)는 pr.yml 이 본다. 본문을 고칠 때마다
+# 다시 돌아야 하는데, 여기에 걸면 본문 한 글자에 세 플랫폼 빌드가 다시 돈다.
 
 name: CI
 
@@ -19,6 +22,9 @@ jobs:
   build:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    # SEE-02 완료 기준 "빌드 시간 5분 이내". 2026-09~12 의 30회 실행에서 가장 느린 잡이
+    # windows 137초였다. 5분을 넘기면 빌드가 무거워진 것이니 실패로 알린다.
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -124,36 +130,3 @@ jobs:
         # 표가 어긋나면 실패한다. 오래된 진행중은 경고(주석)만 낸다. 남의 작업이
         # 오래됐다고 상관없는 PR 을 빨갛게 만들면 안 되기 때문이다.
         run: python3 Scripts/backlog.py --check
-
-  conventions:
-    name: 개발 규칙
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: PR 에 Agent 가 적혀 있는가
-        env:
-          BODY: ${{ github.event.pull_request.body }}
-        run: |
-          if ! echo "$BODY" | grep -qiE '^\s*Agent:\s*(Alice|Sidney|Monday|Chrono|Seeho)'; then
-            echo "::error::PR 본문에 'Agent: <역할>' 이 없다."
-            echo "개발 규칙 1번이다. README.md 의 '개발 규칙' 을 보라."
-            exit 1
-          fi
-
-      - name: 필수 항목이 채워져 있는가
-        env:
-          BODY: ${{ github.event.pull_request.body }}
-        run: |
-          missing=""
-          for section in "왜 이렇게 만들었는가" "다르게 만들 방법은 없었는가" "장점과 단점" "이전과 무엇이 달라졌는가"; do
-            # 제목 다음에 실질적인 내용이 있는지 대략 확인한다.
-            if ! echo "$BODY" | grep -q "$section"; then
-              missing="$missing\n  - $section"
-            fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::PR 에 다음 항목이 없다:$missing"
-            exit 1
-          fi
