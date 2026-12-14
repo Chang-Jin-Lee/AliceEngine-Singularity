@@ -344,8 +344,11 @@ Result<std::shared_ptr<const ComponentRegistry>> CreateCoreComponentRegistry(
 }
 
 Status DecodeSceneEnvironment(const doc::Value& value, SceneEnvironment& out, const SourceLocation& source) {
+    // Callers outside the loader often pass no location; the key still tells a repairer where to look.
+    SourceLocation located = source;
+    if (located.path.empty()) located.path = std::string(Reflect<SceneEnvironment>::key);
     SceneEnvironment decoded;
-    ALICE_TRY(Decode(value, decoded, source));
+    ALICE_TRY(Decode(value, decoded, located));
     out = std::move(decoded);
     return Status::Ok();
 }

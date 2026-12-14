@@ -173,6 +173,18 @@ ALICE_TEST(RuntimeScene, CodecDefaultsMatchSchemaDefaults) {
     const Value expected = schema::ApplyDefaults(Value::MakeMap(), *environmentField->type, *env.schemas);
     ALICE_CHECK_MSG(EncodeSceneEnvironment(environment).DeepEquals(expected),
         "environment\n  native: " + doc::ToJson(EncodeSceneEnvironment(environment)) + "\n  schema: " + doc::ToJson(expected));
+
+    // Decoding without a location still names the field under `environment`, and leaves `out` untouched.
+    Value bad = Value::MakeMap();
+    bad.Set("fogDensity", Value{"thick"});
+    SceneEnvironment untouched;
+    untouched.fogDensity = 0.5;
+    const Status failed = DecodeSceneEnvironment(bad, untouched);
+    ALICE_REQUIRE(failed.IsErr());
+    ALICE_CHECK_STR(failed.Error().code, "runtime.codec.invalid_value");
+    ALICE_CHECK_STR(failed.Error().path, "environment.fogDensity");
+    ALICE_CHECK(!failed.Error().hint.empty());
+    ALICE_CHECK(untouched.fogDensity == 0.5);
 }
 
 namespace {
