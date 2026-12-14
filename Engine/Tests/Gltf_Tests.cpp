@@ -81,6 +81,32 @@ std::vector<u8> TriangleEdited(const std::string& from, const std::string& to) {
 
 bool Near(float a, float b) { return std::fabs(a - b) < 1e-5f; }
 
+/// 스킨 삼각형: TriangleBin + JOINTS_0(u8, 80..91, 전부 관절 0) + WEIGHTS_0(float, 92..139, 전부 (1,0,0,0)).
+/// 노드 0 = 메시(skin 0), 노드 1 = 관절 0(+Y 로 1), 노드 2 = 관절 1(노드 1 의 자식, joint2 로 바꿔 끼운다).
+/// VRM 1.0 휴머노이드: hips → 노드 1, spine → 노드 2.
+std::vector<u8> SkinnedTriangle(const std::string& joint2 = R"({"rotation":[0,0.70710678,0,0.70710678]})") {
+    std::vector<u8> bin = TriangleBin();
+    while (bin.size() < 80) bin.push_back(0);
+    for (int i = 0; i < 3; ++i) for (u8 j : {u8{0}, u8{0}, u8{0}, u8{0}}) bin.push_back(j);
+    for (int i = 0; i < 3; ++i) for (float f : {1.f, 0.f, 0.f, 0.f}) PutF(bin, f);
+    const std::string json =
+        R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0,1]}],)"
+        R"("nodes":[{"mesh":0,"skin":0},{"translation":[0,1,0],"children":[2]},)" + joint2 + R"(],)"
+        R"("skins":[{"joints":[1,2]}],)"
+        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"JOINTS_0":3,"WEIGHTS_0":4},"indices":2}]}],)"
+        R"("buffers":[{"byteLength":140}],)"
+        R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":36},)"
+        R"({"buffer":0,"byteOffset":72,"byteLength":6},{"buffer":0,"byteOffset":80,"byteLength":12},)"
+        R"({"buffer":0,"byteOffset":92,"byteLength":48}],)"
+        R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},)"
+        R"({"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"},)"
+        R"({"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"},)"
+        R"({"bufferView":3,"componentType":5121,"count":3,"type":"VEC4"},)"
+        R"({"bufferView":4,"componentType":5126,"count":3,"type":"VEC4"}],)"
+        R"("extensions":{"VRMC_vrm":{"meta":{"name":"S"},"humanoid":{"humanBones":{"hips":{"node":1},"spine":{"node":2}}}}}})";
+    return MakeGlb(json, bin);
+}
+
 } // namespace
 
 ALICE_TEST(Gltf, ReadsTriangleMaterialAndU16Indices) {
@@ -239,4 +265,54 @@ ALICE_TEST(Gltf, MirroredNodeKeepsOriginalWinding) {
     ALICE_REQUIRE(r.IsOk());
     const auto& idx = r.Value().primitives[0].indices;
     ALICE_CHECK(idx[0] == 0 && idx[1] == 1 && idx[2] == 2);
+}
+
+// ── MON-09 S2: 스킨 메시는 바인드 공간 정보를 함께 보관한다 ─────────────────────
+
+ALICE_TEST(Gltf, UnskinnedTriangleHasNoSkeleton) {
+    auto r = asset::ParseGlb(Triangle(), "tri.glb");
+    ALICE_REQUIRE(r.IsOk());
+    ALICE_CHECK(r.Value().skeleton.joints.empty());
+    ALICE_CHECK(r.Value().skeleton.humanoid.empty());
+    const auto& p = r.Value().primitives[0];
+    ALICE_CHECK_EQ(p.skin, -1);
+    ALICE_CHECK(p.joints4.empty() && p.weights4.empty() && p.bindVertices.empty());
+}
+
+ALICE_TEST(Gltf, SkinnedMeshKeepsBindSpaceAndSkeleton) {
+    auto r = asset::ParseGlb(SkinnedTriangle(), "skin.vrm");
+    ALICE_REQUIRE_MSG(r.IsOk(), r.IsOk() ? std::string() : r.Error().ToPretty());
+    const asset::Model& m = r.Value();
+    ALICE_CHECK_EQ(m.vrm, 2);
+
+    // 스켈레톤: skins[0] 의 관절 순서, 부모는 관절 인덱스, TRS 는 파일 값.
+    ALICE_REQUIRE(static_cast<u64>(m.skeleton.joints.size()) == 2u);
+    ALICE_CHECK_EQ(m.skeleton.joints[0].parent, -1);
+    ALICE_CHECK_EQ(m.skeleton.joints[1].parent, 0);
+    ALICE_CHECK(Near(m.skeleton.joints[0].t.y, 1));
+    ALICE_CHECK(Near(m.skeleton.joints[1].r.y, 0.70710678f) && Near(m.skeleton.joints[1].r.w, 0.70710678f));
+    ALICE_REQUIRE(m.skeleton.humanoid.count("hips") == 1 && m.skeleton.humanoid.count("spine") == 1);
+    ALICE_CHECK_EQ(m.skeleton.humanoid.at("hips"), 0);
+    ALICE_CHECK_EQ(m.skeleton.humanoid.at("spine"), 1);
+
+    const auto& p = m.primitives[0];
+    ALICE_CHECK_EQ(p.skin, 0);
+    ALICE_REQUIRE(static_cast<u64>(p.joints4.size()) == 12u);
+    ALICE_REQUIRE(static_cast<u64>(p.weights4.size()) == 12u);
+    ALICE_CHECK(p.joints4[4] == 0 && Near(p.weights4[4], 1) && Near(p.weights4[5], 0));
+    // 바인드 정점: 거울 전 glTF 공간, 관절 변환 없음.
+    ALICE_REQUIRE(static_cast<u64>(p.bindVertices.size()) == 3u);
+    ALICE_CHECK(Near(p.bindVertices[1].px, 1) && Near(p.bindVertices[1].py, 0) && Near(p.bindVertices[0].nz, 1));
+    // 구운 정점(회귀 금지): 관절 0 이 +Y 로 1 → (1,1,0) → 엔진 X 거울 (-1,1,0).
+    ALICE_CHECK(Near(p.vertices[1].px, -1) && Near(p.vertices[1].py, 1) && Near(p.vertices[1].pz, 0));
+}
+
+ALICE_TEST(Gltf, SkeletonDecomposesMatrixJoint) {
+    // 행벡터 S·R·T: 크기 2, Y 축 90°, 이동 (0,0,3). glTF 열우선 배열 = 엔진 행우선 행렬.
+    auto r = asset::ParseGlb(SkinnedTriangle(R"({"matrix":[0,0,-2,0, 0,2,0,0, 2,0,0,0, 0,0,3,1]})"), "mtx.vrm");
+    ALICE_REQUIRE_MSG(r.IsOk(), r.IsOk() ? std::string() : r.Error().ToPretty());
+    const asset::Joint& jt = r.Value().skeleton.joints[1];
+    ALICE_CHECK(Near(jt.t.x, 0) && Near(jt.t.y, 0) && Near(jt.t.z, 3));
+    ALICE_CHECK(Near(jt.s.x, 2) && Near(jt.s.y, 2) && Near(jt.s.z, 2));
+    ALICE_CHECK(Near(jt.r.x, 0) && Near(jt.r.y, 0.70710678f) && Near(jt.r.z, 0) && Near(jt.r.w, 0.70710678f));
 }

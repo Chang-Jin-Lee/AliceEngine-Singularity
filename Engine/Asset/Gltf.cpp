@@ -181,6 +181,63 @@ Mat4 NodeLocal(const Value& n) {
     return Mat4::Scale({s[0], s[1], s[2]}) * Mat4::RotationQuat(r[0], r[1], r[2], r[3]) * Mat4::Translation({t[0], t[1], t[2]});
 }
 
+/// Mat4::RotationQuat 의 역: 순수 회전(행벡터) 3x3 → 쿼터니언 (x, y, z, w).
+math::Vec4 QuatFromRotation(const float r[3][3]) {
+    const float tr = r[0][0] + r[1][1] + r[2][2];
+    float x, y, z, w;
+    if (tr > 0) {
+        w = std::sqrt(1 + tr) * 0.5f;
+        const float k = 0.25f / w;
+        x = (r[1][2] - r[2][1]) * k; y = (r[2][0] - r[0][2]) * k; z = (r[0][1] - r[1][0]) * k;
+    } else if (r[0][0] >= r[1][1] && r[0][0] >= r[2][2]) {
+        x = std::sqrt(std::max(0.0f, 1 + r[0][0] - r[1][1] - r[2][2])) * 0.5f;
+        const float k = 0.25f / x;
+        w = (r[1][2] - r[2][1]) * k; y = (r[0][1] + r[1][0]) * k; z = (r[2][0] + r[0][2]) * k;
+    } else if (r[1][1] >= r[2][2]) {
+        y = std::sqrt(std::max(0.0f, 1 + r[1][1] - r[0][0] - r[2][2])) * 0.5f;
+        const float k = 0.25f / y;
+        w = (r[2][0] - r[0][2]) * k; x = (r[0][1] + r[1][0]) * k; z = (r[1][2] + r[2][1]) * k;
+    } else {
+        z = std::sqrt(std::max(0.0f, 1 + r[2][2] - r[0][0] - r[1][1])) * 0.5f;
+        const float k = 0.25f / z;
+        w = (r[0][1] - r[1][0]) * k; x = (r[2][0] + r[0][2]) * k; y = (r[1][2] + r[2][1]) * k;
+    }
+    return {x, y, z, w};
+}
+
+/// 노드의 바인드 지역 TRS. "matrix" 노드는 S·R·T(행벡터)로 분해한다(기울임 없음 가정 — glTF 명세가 요구).
+Joint JointFromNode(const Value& n) {
+    Joint jt;
+    if (const Value* mtx = n.Find("matrix"); mtx && mtx->Size() == 16) {
+        float m[4][4];
+        for (usize i = 0; i < 16; ++i) (&m[0][0])[i] = static_cast<float>(mtx->At(i).AsFloat());
+        jt.t = {m[3][0], m[3][1], m[3][2]};
+        float s[3], rot[3][3];
+        for (int i = 0; i < 3; ++i) s[i] = std::sqrt(m[i][0] * m[i][0] + m[i][1] * m[i][1] + m[i][2] * m[i][2]);
+        const float det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+                          m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+        if (det < 0) s[0] = -s[0];   // 거울은 X 크기로 옮긴다
+        for (int i = 0; i < 3; ++i)
+            for (int c = 0; c < 3; ++c) rot[i][c] = s[i] != 0 ? m[i][c] / s[i] : (i == c ? 1.0f : 0.0f);
+        jt.s = {s[0], s[1], s[2]};
+        jt.r = QuatFromRotation(rot);
+        return jt;
+    }
+    auto get = [&](const char* key, float* out, usize count) {
+        if (const Value* a = n.Find(key)) {
+            for (usize i = 0; i < count && i < a->Size(); ++i) out[i] = static_cast<float>(a->At(i).AsFloat());
+        }
+    };
+    float t[3] = {0, 0, 0}, r[4] = {0, 0, 0, 1}, s[3] = {1, 1, 1};
+    get("translation", t, 3);
+    get("rotation", r, 4);
+    get("scale", s, 3);
+    jt.t = {t[0], t[1], t[2]};
+    jt.r = {r[0], r[1], r[2], r[3]};
+    jt.s = {s[0], s[1], s[2]};
+    return jt;
+}
+
 Vec3 Origin(const Mat4& m) { return {m.m[3][0], m.m[3][1], m.m[3][2]}; }
 
 /// 회전·크기 부분(3x3)의 행렬식. 음수면 거울 변환이다.
@@ -362,6 +419,36 @@ Result<Model> ParseGlb(std::span<const u8> bytes, std::string_view name, const L
     };
     recompute();
 
+    // ── 스켈레톤(skins[0]) ──────────────────────────────────────
+    // 파일의 바인드 TRS 를 그대로 담는다(팔 내리기 전). 관절의 부모 = 노드 사슬에서 가장 가까운, 같은 스킨의 관절.
+    const Value& skins = j["skins"];
+    if (skins.Size() > 0) {
+        const Value& skin0 = skins.At(0);
+        const Value& joints = skin0["joints"];
+        std::vector<float> ibm;
+        if (skin0.Has("inverseBindMatrices")) {
+            if (Status s = rd.Floats(skin0["inverseBindMatrices"].AsInt(-1), 16, ibm); !s) return s.Error();
+        }
+        std::map<i64, i32> jointOfNode;
+        for (usize k = 0; k < joints.Size(); ++k) jointOfNode.emplace(joints.At(k).AsInt(-1), static_cast<i32>(k));
+        model.skeleton.joints.resize(joints.Size());
+        for (usize k = 0; k < joints.Size(); ++k) {
+            Joint& jt = model.skeleton.joints[k];
+            const i64 jn = joints.At(k).AsInt(-1);
+            if (jn < 0 || static_cast<usize>(jn) >= nodeCount) continue;   // 기본값(단위)
+            jt = JointFromNode(nodes.At(static_cast<usize>(jn)));
+            if (ibm.size() >= (k + 1) * 16) std::memcpy(&jt.inverseBind.m[0][0], &ibm[k * 16], sizeof(float) * 16);
+            // 부모 사슬을 반복문으로 오른다. 순환이면 nodeCount 걸음 안에 끊는다.
+            i64 p = parent[static_cast<usize>(jn)];
+            for (usize step = 0; p >= 0 && step < nodeCount; ++step, p = parent[static_cast<usize>(p)]) {
+                if (const auto it = jointOfNode.find(p); it != jointOfNode.end()) { jt.parent = it->second; break; }
+            }
+        }
+        for (const auto& [bone, node] : HumanBones(j, model.vrm)) {
+            if (const auto it = jointOfNode.find(node); it != jointOfNode.end()) model.skeleton.humanoid[bone] = it->second;
+        }
+    }
+
     // VRM: T 포즈 팔을 내린다(위팔을 아래팔 방향 → 아래쪽으로 armDown 도). 월드에서 돌린 뒤 지역 행렬로 되돌린다.
     if (model.vrm && options.armDownDegrees > 0) {
         const auto bones = HumanBones(j, model.vrm);
@@ -388,7 +475,6 @@ Result<Model> ParseGlb(std::span<const u8> bytes, std::string_view name, const L
 
     // ── 메시 ────────────────────────────────────────────────────
     const Value& meshes = j["meshes"];
-    const Value& skins = j["skins"];
     // glTF(오른손, 앞 +Z, 모델 오른쪽 -X) → 엔진(왼손, 앞 +Z, 오른쪽 +X): X 를 뒤집는다.
     // VRM 0.x 는 앞이 -Z 로 저장된다(유니티 관례): Z 를 뒤집으면 앞이 +Z, 오른쪽 +X 가 된다.
     // model.vrm: 0 = 일반 glTF, 1 = VRM 0.x("VRM" 확장), 2 = VRM 1.0("VRMC_vrm"). Z 를 뒤집는 것은 VRM 0.x 뿐.
@@ -495,6 +581,20 @@ Result<Model> ParseGlb(std::span<const u8> bytes, std::string_view name, const L
                 v.px = p.x; v.py = p.y; v.pz = p.z;
                 v.nx = q.x; v.ny = q.y; v.nz = q.z;
                 if (uv.size() >= (i + 1) * 2) { v.u = uv[i * 2]; v.v = uv[i * 2 + 1]; }
+            }
+            if (skinned) {
+                // 런타임 스키닝용: 파일 값 그대로(glTF 공간, 거울 전). 스킨 메시는 노드 자신의 변환을 쓰지 않는다(명세).
+                out.skin = static_cast<int>(node["skin"].AsInt(0));
+                out.weights4 = wts;
+                out.joints4.resize(jnt.size());
+                for (usize k = 0; k < jnt.size(); ++k) out.joints4[k] = static_cast<u16>(std::min<u32>(jnt[k], 0xFFFF));
+                out.bindVertices.resize(n);
+                for (usize i = 0; i < n; ++i) {
+                    ModelVertex& b = out.bindVertices[i];
+                    b.px = pos[i * 3]; b.py = pos[i * 3 + 1]; b.pz = pos[i * 3 + 2];
+                    if (nrm.size() >= (i + 1) * 3) { b.nx = nrm[i * 3]; b.ny = nrm[i * 3 + 1]; b.nz = nrm[i * 3 + 2]; }
+                    b.u = out.vertices[i].u; b.v = out.vertices[i].v;
+                }
             }
             // 인덱스 검사: 정점 범위 밖을 가리키면 그리다가 GPU 가 아무 데나 읽는다.
             for (u32 k : idx) {

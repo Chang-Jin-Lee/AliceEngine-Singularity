@@ -9,10 +9,14 @@
 // 좌표: glTF 는 오른손(+Y 위, 모델 앞 +Z). 엔진은 왼손(D3D)이다. 결과는 **엔진 좌표, 모델 앞이 +Z**,
 // 발이 원점 근처, 단위 미터. VRM 0.x 는 앞이 -Z 로 저장되므로 따로 돌린다.
 //
+// 스킨 메시는 구운 정점(vertices)과 함께 바인드 공간 정점·JOINTS/WEIGHTS·스켈레톤도 보관한다(MON-09).
+// 런타임 스키닝은 그것으로 매 프레임 다시 굽는다.
+//
 // 이미지는 원래 바이트(PNG/JPEG) 그대로 넘긴다. 디코드는 렌더러가 한다(Windows 는 WIC).
 // 그래서 이 모듈은 플랫폼과 무관하고 세 플랫폼 CI 에서 테스트된다.
 #pragma once
 
+#include "Asset/Skeleton.h"
 #include "Foundation/Math.h"
 #include "Foundation/Result.h"
 
@@ -44,9 +48,14 @@ struct ModelImage {
 };
 
 struct ModelPrimitive {
-    std::vector<ModelVertex> vertices;
-    std::vector<u32>         indices;   ///< 엔진 좌표의 앞면 감김(시계 방향)
+    std::vector<ModelVertex> vertices;      ///< 엔진 좌표, 바인드 포즈(+팔 내리기)로 구운 정점
+    std::vector<u32>         indices;       ///< 엔진 좌표의 앞면 감김(시계 방향)
     i32                      material = -1;
+    // ── 스킨 메시만(아니면 전부 비어 있고 skin = -1) ──
+    int                      skin = -1;     ///< glTF skins 의 인덱스
+    std::vector<u16>         joints4;       ///< 정점마다 4개, 그 스킨의 joints 배열 인덱스
+    std::vector<float>       weights4;      ///< 정점마다 4개, JOINTS_0 과 짝
+    std::vector<ModelVertex> bindVertices;  ///< 거울 전 glTF 공간의 바인드 정점(파일 값 그대로)
 };
 
 struct Model {
@@ -57,6 +66,7 @@ struct Model {
     int         vrm = 0;      ///< 0 = 일반 glTF, 1 = VRM 0.x, 2 = VRM 1.0
     std::string title;        ///< VRM meta 의 제목/이름 (없으면 빈 문자열)
     u32 triangleCount = 0;
+    Skeleton    skeleton;     ///< skins[0] 의 관절(파일 바인드 TRS). 스킨이 없으면 joints 가 비어 있다
 };
 
 struct LoadOptions {
