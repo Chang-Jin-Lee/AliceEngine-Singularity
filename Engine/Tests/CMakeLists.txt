@@ -23,7 +23,7 @@ if(TARGET Alice.Editor.Model)
 endif()
 
 if(TARGET Alice.Runtime)
-    list(APPEND ALICE_TEST_SOURCES Runtime_ECS_Tests.cpp Physics_Tests.cpp)
+    list(APPEND ALICE_TEST_SOURCES Runtime_ECS_Tests.cpp Runtime_Scene_Tests.cpp Physics_Tests.cpp)
     list(APPEND ALICE_TEST_DEPS Alice.Runtime)
 endif()
 
