@@ -585,6 +585,27 @@ move-construct 후 원본을 파괴하며, 제거 시 마지막 원소를 이동
 `World.Query`, `World.CommitDestructions` 프로파일 영역을 제공합니다. 질의 결과의 배열 할당과
 정렬 비용이 있으며, 성능 수치는 아직 측정하지 않았습니다.
 
+### 프레임 루프 — SID-06
+
+`Engine/Runtime/Engine/FrameLoop.h`는 가변 렌더 프레임과 고정 시뮬레이션 스텝(기본 1/60초)을
+섞습니다. 호스트는 OS 메시지 펌프를 돌고 프레임마다 `Advance(callbacks)`를 한 번 부릅니다.
+루프는 `simulate`를 0..N번, `render`를 정확히 한 번 부르고 남은 누산/스텝을 `alpha`로 넘깁니다.
+렌더 제출은 콜백 뒤에 있어 Runtime은 RHI·Render를 모릅니다.
+
+- **시계 주입:** `IFrameClock`. 실제 플레이는 `SteadyFrameClock`, 테스트는 `ManualFrameClock`.
+  누산은 정수 나노초라 같은 시계 열이면 어느 PC에서나 같은 스텝 수가 나옵니다.
+- **델타 클램프:** `maxFrameDeltaSeconds`(기본 0.1초)를 넘는 경과는 버리고
+  `runtime.frame.delta_clamped`(warn, `rawMs`·`clampedMs`·`droppedMs`·`fixedStepMs`·`frame`)를 남깁니다.
+  측정한 프레임 시간이 상한에 붙어 있으면 클램프를 의심하십시오.
+- **프로파일러:** `Profiler::BeginFrame/EndFrame`과 `Log::SetFrame`을 루프가 부릅니다.
+  존은 `Frame` ⊃ (`Simulation` × 스텝 수, `Render`)입니다. 이 이름이 `budgets`의 키입니다.
+- **예산:** `ApplyProjectBudgets(project.root, diags)`가 project 문서의 `budgets`를 주입합니다.
+  문서가 정본이라 먼저 기존 예산을 지웁니다. 잘못된 항목은 `runtime.budget.not_map`·
+  `runtime.budget.not_number`·`runtime.budget.non_positive` 진단(위치·경로·힌트)을 남기고 건너뜁니다.
+
+`Tools/AlicePlayer`가 이 루프 위에서 돕니다. `Engine/Play`는 아직 보간하지 않으므로
+플레이어는 `alpha`를 쓰지 않습니다.
+
 ### 대안과 비용
 
 - **렌더러가 ECS를 직접 순회:** 복사가 줄지만 ECS 저장 방식·포인터 수명과 결합합니다.
@@ -610,7 +631,7 @@ move-construct 후 원본을 파괴하며, 제거 시 마지막 원소를 이동
 | Verbs | 2,000 | `CoreVerbs.cpp` (**엔진 API 표면 그 자체**) |
 | RHI | 2,000 | `RHIDevice.h` (~160줄 인터페이스), `NullDevice.cpp` (검증기) |
 | Tools | 1,400 | `Commands_Doc.cpp`, `Commands_Info.cpp` |
-| Runtime | 공개 헤더 6개 + ECS | `ECS/World.cpp`, `ECS/ComponentRegistry.cpp`, `ECS/NativePool.cpp` |
+| Runtime | 공개 헤더 6개 + ECS + 프레임 루프 | `ECS/World.cpp`, `ECS/ComponentRegistry.cpp`, `ECS/NativePool.cpp`, `Engine/FrameLoop.cpp` |
 | Editor (Tools) | 문서 모델 + Win32/GDI | `Tools/AliceEditor/` (기존 Doc/Schema/Verbs 소비, 엔진 공개 헤더 변경 없음) |
 | Tests | 2,500 | 실행 테스트 Windows 173개 / 기타 171개 + Runtime 컴파일 계약 + Windows 창 smoke |
 
@@ -1888,6 +1909,11 @@ budgets:
   Render: 8.0
   Physics: 2.0
 ```
+
+엔진 프레임 루프(`Runtime/Engine/FrameLoop.h`, SID-06)가 `ApplyProjectBudgets` 로 이 맵을
+프로파일러에 주입하고, 프레임마다 `Frame` ⊃ (`Simulation` × 스텝 수, `Render`) 존을 엽니다.
+`Simulation` 예산은 그 프레임에 돈 스텝들의 **합**에 걸립니다. 그 밖의 이름(`Physics` 등)은
+그 이름으로 `ALICE_PROFILE_ZONE` 을 연 코드가 있어야 걸립니다.
 
 존이 예산을 넘으면 구조화 로그가 나갑니다.
 
