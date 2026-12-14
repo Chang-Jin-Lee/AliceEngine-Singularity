@@ -1,0 +1,3 @@
+# expect: doc.parse.anchor_unsupported
+schema: alice/material/1
+name: &base Steel

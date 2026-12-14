@@ -1,0 +1,3 @@
+# expect: schema.unresolved_ref
+schema: alice-test/golden/1
+link: { any: 1 }

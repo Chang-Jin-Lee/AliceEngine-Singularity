@@ -1,0 +1,14 @@
+{
+  "input": "Schema/union_no_match.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.union_no_match",
+      "severity": "error",
+      "line": 5,
+      "column": 7,
+      "path": "variables.hp",
+      "message": "sequence 가 허용되는 어떤 형태와도 맞지 않는다",
+      "hint": "허용되는 형태: number, bool, string"
+    }
+  ]
+}

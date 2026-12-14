@@ -1,0 +1,14 @@
+{
+  "input": "Expr/assignment.yaml",
+  "diagnostics": [
+    {
+      "code": "expr.assignment",
+      "severity": "error",
+      "line": 6,
+      "column": 14,
+      "path": "rules[0].when",
+      "message": "식에서는 대입할 수 없다",
+      "hint": "비교하려면 '==' 를 쓰라. 값을 바꾸는 일은 동사(do:)가 한다"
+    }
+  ]
+}

@@ -133,6 +133,11 @@ budgets:
   Physics: 2.0
 ```
 
+엔진 프레임 루프(`Runtime/Engine/FrameLoop.h`, SID-06)가 `ApplyProjectBudgets` 로 이 맵을
+프로파일러에 주입하고, 프레임마다 `Frame` ⊃ (`Simulation` × 스텝 수, `Render`) 존을 엽니다.
+`Simulation` 예산은 그 프레임에 돈 스텝들의 **합**에 걸립니다. 그 밖의 이름(`Physics` 등)은
+그 이름으로 `ALICE_PROFILE_ZONE` 을 연 코드가 있어야 걸립니다.
+
 존이 예산을 넘으면 구조화 로그가 나갑니다.
 
 ```json

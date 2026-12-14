@@ -1,0 +1,24 @@
+{
+  "input": "Schema/verb_argument_unknown_field.yaml",
+  "diagnostics": [
+    {
+      "code": "schema.unknown_field",
+      "severity": "error",
+      "line": 8,
+      "column": 29,
+      "path": "rules[0].do[0].sond",
+      "message": "audio.play 의 인자: 'sond' 은(는) map 에 없는 필드다",
+      "hint": "'sound' 을(를) 뜻했는가? 쓸 수 있는 필드: sound, target, volume, pitch",
+      "suggestion": "sound"
+    },
+    {
+      "code": "schema.missing_field",
+      "severity": "error",
+      "line": 8,
+      "column": 21,
+      "path": "rules[0].do[0]",
+      "message": "audio.play 의 인자: 필수 필드 'sound' 가 없다",
+      "hint": "'sound: <string>' 를 추가하라 — sound 문서 경로"
+    }
+  ]
+}

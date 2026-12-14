@@ -1,0 +1,14 @@
+{
+  "input": "Verbs/action_multiple_keys.yaml",
+  "diagnostics": [
+    {
+      "code": "verb.action_multiple_keys",
+      "severity": "error",
+      "line": 8,
+      "column": 9,
+      "path": "rules[0].do[0]",
+      "message": "동작 하나에 키가 2개 있다",
+      "hint": "동작 하나에는 동사 하나만 온다. 여러 개를 하려면 목록에 항목을 더 만들어라"
+    }
+  ]
+}

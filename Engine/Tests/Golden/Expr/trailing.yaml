@@ -1,0 +1,8 @@
+# expect: expr.trailing
+schema: alice/behavior/1
+name: Golden
+variables: { hp: 3 }
+rules:
+  - when: physics.grounded hp
+    do:
+      - var.set: { name: hp, value: 1 }

@@ -1,0 +1,8 @@
+# expect: expr.property_called
+schema: alice/behavior/1
+name: Golden
+variables: { hp: 3 }
+rules:
+  - when: physics.grounded()
+    do:
+      - var.set: { name: hp, value: 1 }

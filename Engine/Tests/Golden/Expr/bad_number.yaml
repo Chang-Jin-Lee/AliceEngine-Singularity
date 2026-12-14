@@ -1,0 +1,8 @@
+# expect: expr.bad_number
+schema: alice/behavior/1
+name: Golden
+variables: { hp: 3 }
+rules:
+  - when: time.now > 1.2.3
+    do:
+      - var.set: { name: hp, value: 1 }

@@ -1,0 +1,14 @@
+{
+  "input": "Json/expected_key.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.expected_key",
+      "severity": "error",
+      "line": 2,
+      "column": 33,
+      "path": "",
+      "message": "객체의 키가 와야 한다. 'n' 를 만났다",
+      "hint": "JSON 의 키는 반드시 겹따옴표 문자열이다"
+    }
+  ]
+}

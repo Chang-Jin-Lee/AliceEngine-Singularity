@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/duplicate_key.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.duplicate_key",
+      "severity": "error",
+      "line": 5,
+      "column": 1,
+      "path": "",
+      "message": "키 'shader' 가 이 맵에 이미 있다",
+      "hint": "덮어쓰기를 의도했다면 위쪽 정의를 지워라. 목록이 필요하면 시퀀스를 쓰라"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 # ALI-03 · 애셋 참조 해석 규칙
 
 ```
-상태: 리뷰
+상태: 완료
 크기: M
 선행: ALI-02
 담당: Claude (hub, alice/ALI-03-asset-refs)

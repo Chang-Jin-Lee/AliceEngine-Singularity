@@ -1,0 +1,9 @@
+# expect: schema.union_no_match
+schema: alice/behavior/1
+name: Golden
+variables:
+  hp: [1, 2]
+rules:
+  - when: physics.grounded
+    do:
+      - var.set: { name: hp, value: 1 }

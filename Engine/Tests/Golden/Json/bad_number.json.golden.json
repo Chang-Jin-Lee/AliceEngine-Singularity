@@ -1,0 +1,14 @@
+{
+  "input": "Json/bad_number.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.bad_number",
+      "severity": "error",
+      "line": 2,
+      "column": 79,
+      "path": "",
+      "message": "숫자로 읽을 수 없다: 1.2.3",
+      "hint": ""
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/multi_document.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.multi_document",
+      "severity": "error",
+      "line": 4,
+      "column": 1,
+      "path": "",
+      "message": "문서 하나에 YAML 문서가 여러 개 있다",
+      "hint": "이 엔진은 파일 하나에 문서 하나만 쓴다. 나머지를 별도 파일로 분리하라"
+    }
+  ]
+}

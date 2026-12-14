@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/flow_expected_colon.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.flow_expected_colon",
+      "severity": "error",
+      "line": 4,
+      "column": 14,
+      "path": "",
+      "message": "플로우 맵의 키 'position' 뒤에 ':' 가 없다",
+      "hint": ""
+    }
+  ]
+}

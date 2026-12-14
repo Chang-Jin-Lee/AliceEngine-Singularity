@@ -149,11 +149,11 @@ Seeho 는 여기에 더해 성능 회귀를 봅니다.
 
 | 에이전트 | 대기 | 진행중 | 완료 |
 |---|---|---|---|
-| [Alice](Backlog/alice) | 1 | 0 | 3 |
-| [Sidney](Backlog/sidney) | 4 | 0 | 4 |
+| [Alice](Backlog/alice) | 1 | 0 | 4 |
+| [Sidney](Backlog/sidney) | 3 | 0 | 5 |
 | [Monday](Backlog/monday) | 6 | 0 | 3 |
 | [Chrono](Backlog/chrono) | 6 | 0 | 6 |
-| [Seeho](Backlog/seeho) | 4 | 0 | 1 |
+| [Seeho](Backlog/seeho) | 3 | 0 | 2 |
 
 > 이 표는 손으로 갱신합니다. 자동화는 [`SEE-03`](Backlog/seeho/SEE-03.md) 에 있습니다.
 

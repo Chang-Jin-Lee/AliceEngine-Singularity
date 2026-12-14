@@ -1,0 +1,14 @@
+{
+  "input": "Json/empty.json",
+  "diagnostics": [
+    {
+      "code": "doc.json.empty",
+      "severity": "error",
+      "line": 2,
+      "column": 1,
+      "path": "",
+      "message": "빈 문서다",
+      "hint": "최소한 {} 또는 [] 는 있어야 한다"
+    }
+  ]
+}

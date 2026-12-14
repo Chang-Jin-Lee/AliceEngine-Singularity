@@ -1,0 +1,5 @@
+# expect: doc.parse.multi_document
+# 루트가 시퀀스일 때만 이 진단까지 닿는다. 맵 루트는 multi_document_after_map.yaml 참고.
+- schema: alice/material/1
+---
+- schema: alice/material/1

@@ -1,0 +1,14 @@
+{
+  "input": "Yaml/alias_unsupported.yaml",
+  "diagnostics": [
+    {
+      "code": "doc.parse.alias_unsupported",
+      "severity": "error",
+      "line": 3,
+      "column": 7,
+      "path": "",
+      "message": "별칭(*)을 지원하지 않는다",
+      "hint": "값을 재사용하려면 $ref 를 쓰라"
+    }
+  ]
+}
