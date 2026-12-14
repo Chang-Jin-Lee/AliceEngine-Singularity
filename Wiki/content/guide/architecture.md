@@ -26,7 +26,9 @@ Runtime (ECS 구현)        World · 컴포넌트 저장소 / Scene · 규칙 �
 
 Renderer (예정)           Runtime의 RenderView → RHI 명령으로 변환
 
-Asset (예정)              임포터 · 캐시 · AI 어댑터          → ALI-03, CHR-05
+Asset                     glTF/VRM 읽기 · 애셋 참조 해석(ALI-03)
+   └─ Verbs, Doc          참조는 스키마 필드와 동사 인자 양쪽에 있다 → Docs/ASSET_PIPELINE.md
+                          임포터 · 캐시 · AI 어댑터는 예정     → CHR-05
 Bridge (예정)             AI 연동                            → CHR-01
 Tools/AliceCLI            alice 명령
 ```
