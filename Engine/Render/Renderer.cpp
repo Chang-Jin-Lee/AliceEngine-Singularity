@@ -10,6 +10,7 @@
 #include "Render/Renderer.h"
 
 #include "Asset/Gltf.h"
+#include "Asset/Pose.h"
 
 #include "Foundation/Log.h"
 #include "Foundation/StringUtil.h"
@@ -29,7 +30,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <map>
+#include <memory>
+#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -274,8 +278,15 @@ struct GpuModel {
     struct Part {
         ComPtr<ID3D11Buffer> vb, ib;
         UINT indexCount = 0;
+        UINT vertexCount = 0;
         i32 material = -1;
+        usize primitive = 0;   ///< asset::Model::primitives 의 인덱스(빈 프리미티브는 건너뛰므로 part 순서와 다르다)
     };
+    /// 스킨 모델만: 매 프레임 다시 스키닝하려고 CPU 쪽 모델(바인드 정점·스켈레톤)을 들고 있다.
+    /// 비스킨 모델은 비어 있고 정점 버퍼는 IMMUTABLE 이다.
+    std::shared_ptr<const asset::Model> cpu;
+    /// 정점 버퍼에 지금 포즈 결과가 들어 있는가. 같은 모델을 포즈 없이 그릴 때 구운 정점으로 되돌린다.
+    bool posed = false;
     struct Material {
         ComPtr<ID3D11ShaderResourceView> srv;
         Vec4 baseColor{1, 1, 1, 1};
@@ -342,6 +353,9 @@ struct Renderer::Impl {
     ComPtr<ID3D11SamplerState> sampler;
     std::map<std::string, GpuMesh, std::less<>> meshes;
     std::map<std::string, GpuModel, std::less<>> models;
+    std::vector<std::vector<std::vector<asset::ModelVertex>>> poseScratch;   ///< DrawMesh 별 → 프리미티브 별 정점. 프레임 사이에 용량을 재사용한다
+    std::vector<char> poseReady;
+    std::set<std::string, std::less<>> warnedPoses;
     ComPtr<ID3D11VertexShader> meshVs;
     ComPtr<ID3D11PixelShader> meshPs;
     ComPtr<ID3D11InputLayout> meshLayout;
@@ -748,29 +762,88 @@ struct Renderer::Impl {
             }
             gm.materials.push_back(std::move(g));
         }
-        for (const asset::ModelPrimitive& p : m.primitives) {
+        // 스킨 모델은 매 프레임 포즈로 다시 스키닝해 올리므로 정점 버퍼를 DYNAMIC 으로 만든다(MON-09 설계 6).
+        // 처음 내용은 로드 때 구운 정점이라 포즈 없이 그리면 MON-08 과 같다.
+        const bool skinned = !m.skeleton.joints.empty();
+        for (usize pi = 0; pi < m.primitives.size(); ++pi) {
+            const asset::ModelPrimitive& p = m.primitives[pi];
             if (p.vertices.empty() || p.indices.empty()) continue;
             GpuModel::Part part;
             D3D11_BUFFER_DESC bd{};
-            bd.Usage = D3D11_USAGE_IMMUTABLE;
+            bd.Usage = skinned ? D3D11_USAGE_DYNAMIC : D3D11_USAGE_IMMUTABLE;
+            bd.CPUAccessFlags = skinned ? D3D11_CPU_ACCESS_WRITE : 0;
             bd.ByteWidth = static_cast<UINT>(p.vertices.size() * sizeof(asset::ModelVertex));
             bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
             D3D11_SUBRESOURCE_DATA init{p.vertices.data(), 0, 0};
             device->CreateBuffer(&bd, &init, &part.vb);
+            bd.Usage = D3D11_USAGE_IMMUTABLE;
+            bd.CPUAccessFlags = 0;
             bd.ByteWidth = static_cast<UINT>(p.indices.size() * sizeof(u32));
             bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
             init.pSysMem = p.indices.data();
             device->CreateBuffer(&bd, &init, &part.ib);
             part.indexCount = static_cast<UINT>(p.indices.size());
+            part.vertexCount = static_cast<UINT>(p.vertices.size());
             part.material = p.material;
+            part.primitive = pi;
             gm.parts.push_back(std::move(part));
         }
         ALICE_LOG_INFO("render", "render.model.loaded")
             .Msg("모델을 읽었다")
             .F("path", path)
             .F("triangles", static_cast<u64>(m.triangleCount))
-            .F("parts", static_cast<u64>(gm.parts.size()));
+            .F("parts", static_cast<u64>(gm.parts.size()))
+            .F("joints", static_cast<u64>(m.skeleton.joints.size()));
+        if (skinned) gm.cpu = std::make_shared<const asset::Model>(std::move(r.Value()));
         return gm;
+    }
+
+    /// 정점 버퍼 하나를 통째로 덮어쓴다. WRITE_DISCARD 라 앞서 같은 버퍼로 낸 그리기는 옛 내용을 그대로 쓴다
+    /// (드라이버가 새 메모리를 준다) — 그래서 같은 모델을 쓰는 두 액터가 한 프레임에 다른 포즈를 가질 수 있다.
+    void WriteVertices(ID3D11Buffer* vb, const std::vector<asset::ModelVertex>& src, UINT capacity) {
+        D3D11_MAPPED_SUBRESOURCE ms;
+        if (FAILED(ctx->Map(vb, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) return;
+        const usize n = std::min<usize>(src.size(), capacity);
+        std::memcpy(ms.pData, src.data(), n * sizeof(asset::ModelVertex));
+        ctx->Unmap(vb, 0);
+    }
+
+    /// 스킨 모델의 정점 버퍼를 이 DrawMesh 의 내용으로 맞춘다. posed 가 null 이면 로드 때 구운 정적 정점.
+    void PrepareSkinned(GpuModel& gm, const std::vector<std::vector<asset::ModelVertex>>* posed) {
+        if (!gm.cpu) return;
+        if (!posed && !gm.posed) return;   // 이미 정적 정점이 들어 있다
+        for (const GpuModel::Part& part : gm.parts) {
+            const std::vector<asset::ModelVertex>& src =
+                posed && part.primitive < posed->size() ? (*posed)[part.primitive]
+                                                        : gm.cpu->primitives[part.primitive].vertices;
+            WriteVertices(part.vb.Get(), src, part.vertexCount);
+        }
+        gm.posed = posed != nullptr;
+    }
+
+    /// 프레임마다 DrawMesh 하나당 한 번 포즈를 계산해 둔다. 두 패스(불투명·반투명)가 같은 결과를 쓴다.
+    /// 이 프레임의 i 번째 DrawMesh 에 포즈가 있으면 poseReady[i] 가 참이고 정점은 poseScratch[i] 다.
+    void ComputePoses(const play::Frame& f) {
+        poseScratch.resize(f.meshes.size());
+        poseReady.assign(f.meshes.size(), 0);
+        for (usize i = 0; i < f.meshes.size(); ++i) {
+            const play::DrawMesh& dm = f.meshes[i];
+            if (dm.pose.empty()) continue;
+            GpuModel& gm = Model(dm.asset);
+            if (gm.failed || !gm.cpu) continue;   // 비스킨 모델에는 포즈가 의미 없다 → 정적
+            const std::vector<Vec4> rot = asset::ProceduralPose(gm.cpu->skeleton, dm.pose, dm.poseTime);
+            if (rot.empty()) {
+                if (warnedPoses.insert(dm.pose).second) {
+                    ALICE_LOG_WARN("render", "render.pose.unknown")
+                        .Msg("알 수 없는 포즈 이름이라 정적으로 그린다 (idle | walk | wave)")
+                        .F("pose", dm.pose)
+                        .F("path", dm.asset);
+                }
+                continue;
+            }
+            asset::SkinPose(*gm.cpu, rot, poseScratch[i]);
+            poseReady[i] = 1;
+        }
     }
 
     /// 모델 그리기: 불투명·마스크를 먼저(깊이 씀), 반투명을 나중에(깊이 읽기만, 미리 곱한 알파).
@@ -784,18 +857,25 @@ struct Renderer::Impl {
         ctx->VSSetConstantBuffers(0, 2, cbs);
         ctx->PSSetConstantBuffers(0, 2, cbs);
         ctx->PSSetSamplers(0, 1, samplerWrap.GetAddressOf());
+        ComputePoses(f);
         for (int pass = 0; pass < 2; ++pass) {
             ctx->OMSetDepthStencilState(pass == 0 ? depthOn.Get() : depthRead.Get(), 0);
             ctx->OMSetBlendState(pass == 0 ? opaque.Get() : premul.Get(), nullptr, 0xffffffff);
-            for (const play::DrawMesh& dm : f.meshes) {
+            for (usize di = 0; di < f.meshes.size(); ++di) {
+                const play::DrawMesh& dm = f.meshes[di];
                 GpuModel& gm = Model(dm.asset);
                 if (gm.failed) continue;
+                bool prepared = false;   // 이 패스에서 그릴 파트가 있을 때만 올린다
                 for (const GpuModel::Part& part : gm.parts) {
                     const GpuModel::Material* mat =
                         part.material >= 0 && static_cast<usize>(part.material) < gm.materials.size()
                             ? &gm.materials[static_cast<usize>(part.material)] : nullptr;
                     const asset::AlphaMode mode = mat ? mat->alpha : asset::AlphaMode::Opaque;
                     if ((mode == asset::AlphaMode::Blend) != (pass == 1)) continue;
+                    if (!prepared) {
+                        PrepareSkinned(gm, poseReady[di] ? &poseScratch[di] : nullptr);
+                        prepared = true;
+                    }
                     MeshCB cb;
                     cb.world = dm.world;
                     const Vec4 base = mat ? mat->baseColor : Vec4{1, 1, 1, 1};

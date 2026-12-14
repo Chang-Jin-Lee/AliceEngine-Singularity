@@ -68,7 +68,7 @@ struct TextPart {
 
 struct Bind {
     CompiledExpr position[3], rotation[3], scale[3], target[3];
-    CompiledExpr visible, color;
+    CompiledExpr visible, color, pose;
 };
 
 struct ActorRt {
@@ -85,6 +85,10 @@ struct ActorRt {
     std::string meshFile;      ///< 진단 위치
     Mark meshMark;
     bool hiddenByAsset = false;
+    // animator
+    bool hasAnimator = false;
+    std::string pose;          ///< animator.pose (bind.pose 가 있으면 그것이 이긴다)
+    f64 poseSpeed = 1;
     // text
     bool hasText = false;
     std::vector<TextPart> text;
@@ -490,6 +494,11 @@ private:
                 rt.meshMark = (*m)["fallback"].mark;
                 rt.meshAsset = ResolveAsset(rt.meshName, (*m)["asset"].mark, file, !rt.meshFallback.empty());
             }
+            if (const Value* an = c->Find("animator")) {
+                rt.hasAnimator = true;
+                rt.pose = (*an)["pose"].AsString();
+                rt.poseSpeed = an->Has("speed") ? (*an)["speed"].AsFloat() : 1.0;
+            }
             if (const Value* t = c->Find("text")) LoadText(*t, file, rt);
             if (const Value* cam = c->Find("camera")) {
                 rt.hasCamera = true;
@@ -534,6 +543,7 @@ private:
         vec("target", out.target);
         if (const Value* v = b.Find("visible")) out.visible = Compile(*v, file);
         if (const Value* v = b.Find("color")) out.color = Compile(*v, file);
+        if (const Value* v = b.Find("pose")) out.pose = Compile(*v, file);
     }
 
     void LoadText(const Value& t, const std::string& file, ActorRt& rt) {
@@ -804,6 +814,7 @@ private:
             }
             check(a.bind.visible);
             check(a.bind.color);
+            check(a.bind.pose);
             for (const TextPart& t : a.text) check(t.expr);
         }
     }
@@ -897,7 +908,19 @@ void Game::BuildFrame(Frame& out) const {
             if (g.Eval(a.bind.color, c) && c.IsString()) color = math::ParseColor(c.AsString().c_str(), color);
         }
         if (!a.shape.empty()) out.primitives.push_back({a.shape, local, color});
-        if (!a.meshAsset.empty()) out.meshes.push_back({a.meshAsset, local, color});
+        if (!a.meshAsset.empty()) {
+            DrawMesh dm{a.meshAsset, local, color};
+            if (a.hasAnimator || a.bind.pose.expr) {
+                dm.pose = a.pose;
+                if (a.bind.pose.expr) {
+                    Value v;
+                    if (g.Eval(a.bind.pose, v) && v.IsString()) dm.pose = v.AsString();
+                }
+                // 틱 × dt 로 만든 게임 시간이라 같은 리플레이는 같은 포즈를 낸다(벽시계를 쓰지 않는다).
+                dm.poseTime = static_cast<f64>(g.tick) * g.dt * a.poseSpeed;
+            }
+            out.meshes.push_back(std::move(dm));
+        }
         if (a.hasCamera && (!bestCam || a.priority > bestCam->priority)) {
             bestCam = &a;
             camPos = {local.m[3][0], local.m[3][1], local.m[3][2]};

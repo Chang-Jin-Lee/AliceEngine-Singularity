@@ -420,6 +420,59 @@ ALICE_TEST(PlayAssets, UnreadableModelKeepsFallbackAndWarns) {
     ALICE_CHECK_EQ(static_cast<u64>(f.primitives.size()), 1u);
 }
 
+// ── animator: 포즈 이름과 시각을 렌더러에 넘긴다 (MON-09 S5) ─────────────────
+ALICE_TEST(PlayAnimator, AnimatorFillsPoseAndScaledTime) {
+    MiniGame g("  - name: Guest\n    components:\n      mesh: { asset: characters/x }\n"
+               "      animator: { pose: idle, speed: 2 }\n"
+               "  - name: Statue\n    components:\n      mesh: { asset: characters/x }\n");
+    std::filesystem::create_directories(g.dir / "Assets" / "characters");
+    g.WriteGlbHeader("Assets/characters/x.glb");
+    DiagnosticBag diags;
+    auto game = play::Game::Load(g.Path(), diags);
+    ALICE_REQUIRE_MSG(game != nullptr, diags.ToPretty());
+    for (int i = 0; i < 30; ++i) game->Tick({});
+    play::Frame f;
+    game->BuildFrame(f);
+    ALICE_REQUIRE(f.meshes.size() == 2);
+    ALICE_CHECK_EQ(f.meshes[0].pose, std::string("idle"));
+    // 시각 = 게임 시간(틱 × 고정 스텝) × speed. 벽시계가 아니라서 리플레이마다 같다.
+    const double expected = static_cast<double>(game->TickCount()) * game->FixedDelta() * 2.0;
+    ALICE_CHECK(expected > 0);
+    ALICE_CHECK(std::abs(f.meshes[0].poseTime - expected) < 1e-9);
+    // animator 가 없는 모델은 지금처럼 정적이다.
+    ALICE_CHECK(f.meshes[1].pose.empty());
+    ALICE_CHECK_EQ(f.meshes[1].poseTime, 0.0);
+}
+
+ALICE_TEST(PlayAnimator, BindPoseFollowsState) {
+    MiniGame g("  - name: Server\n    components:\n      mesh: { asset: characters/x }\n"
+               "      animator: { pose: idle }\n"
+               "      bind: { pose: 'math.select(count > 3, \"walk\", \"idle\")' }\n");
+    std::filesystem::create_directories(g.dir / "Assets" / "characters");
+    g.WriteGlbHeader("Assets/characters/x.glb");
+    DiagnosticBag diags;
+    auto game = play::Game::Load(g.Path(), diags);
+    ALICE_REQUIRE_MSG(game != nullptr, diags.ToPretty());
+    play::Frame f;
+    game->BuildFrame(f);
+    ALICE_REQUIRE(f.meshes.size() == 1);
+    ALICE_CHECK_EQ(f.meshes[0].pose, std::string("idle"));
+    for (int i = 0; i < 5; ++i) game->Tick({});   // count 가 매 틱 1 씩 오른다
+    game->BuildFrame(f);
+    ALICE_REQUIRE(f.meshes.size() == 1);
+    ALICE_CHECK_EQ(f.meshes[0].pose, std::string("walk"));
+}
+
+ALICE_TEST(PlayAnimator, BindPoseTypoIsAnError) {
+    MiniGame g("  - name: Server\n    components:\n      mesh: { asset: characters/x }\n"
+               "      animator: { pose: idle }\n"
+               "      bind: { pose: 'math.select(cuont > 3, \"walk\", \"idle\")' }\n");
+    DiagnosticBag diags;
+    ALICE_CHECK(play::Game::Load(g.Path(), diags) == nullptr);
+    ALICE_REQUIRE(HasCode(diags, "play.name.unknown"));
+    ALICE_CHECK(diags.ToPretty().find("count") != std::string::npos);
+}
+
 ALICE_TEST(PlayAssets, FallbackTypoIsAnErrorWithSuggestion) {
     MiniGame g("  - name: Box\n    components:\n      mesh: { asset: characters/x, fallback: Fgi }\n"
                "    children:\n      - name: Fig\n        components:\n          primitive: { shape: cube }\n");

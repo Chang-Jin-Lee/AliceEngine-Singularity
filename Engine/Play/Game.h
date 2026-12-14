@@ -45,6 +45,10 @@ struct DrawMesh {
     std::string  asset;      ///< 해석된 모델 파일 경로(.glb/.vrm). Game 이 LocalAssets → Assets/ 순으로 찾았다
     math::Mat4   world;
     math::Vec4   tint{1, 1, 1, 1};
+    /// 절차 포즈 이름(animator.pose 또는 bind.pose). 비면 로드 때 구운 정적 정점을 그린다.
+    std::string  pose;
+    /// 포즈 시각(초) = 게임 시간 × animator.speed. 고정 스텝 틱에서 나오므로 리플레이가 결정적이다.
+    double       poseTime = 0;
 };
 
 struct DrawLabel {

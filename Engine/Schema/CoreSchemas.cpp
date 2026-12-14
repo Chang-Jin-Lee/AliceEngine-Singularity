@@ -204,13 +204,23 @@ SchemaPtr ParticlesComponent() {
 }
 
 SchemaPtr AnimatorComponent() {
+    // MON-09: 공개·개인 VRM 모두 파일 속 클립이 0개라, 첫 조각은 휴머노이드 뼈 이름으로 쓰는
+    // 절차 포즈(pose)다. animation 문서(클립 재생)는 둘째 조각이라 지금은 선택 칸으로 둔다.
+    Value example = Value::MakeMap();
+    example.Set("pose", Value{"idle"});
     return B::Map("alice/component/animator/1")
         .Title("Animator")
-        .Describe("animation 문서의 상태 그래프를 이 액터의 스키닝 메시에 적용한다")
-        .Field("animation", AssetRef(), "animation 문서 경로").Require()
+        .Describe(
+            "같은 액터의 mesh(스킨 모델)를 매 프레임 포즈로 다시 스키닝한다. "
+            "pose 는 절차 포즈 이름(idle | walk | wave), 시각 = 게임 시간 × speed. "
+            "bind.pose 식으로 상태에 따라 포즈를 바꿀 수 있다")
+        .Field("pose", Name(), "절차 포즈 이름: idle | walk | wave")
+        .Field("speed", B::Number(), "포즈 시간 배율").Default(Value{1.0})
+        .Field("animation", AssetRef(), "animation 문서 경로 (클립 재생, 아직 그리지 않는다)")
         .Field("playbackSpeed", B::Float(), "재생 속도 배율").Default(Value{1.0})
         .Field("applyRootMotion", B::Bool(), "루트 본의 이동을 액터 트랜스폼에 반영할지")
             .Default(Value{false})
+        .Example(std::move(example))
         .Build();
 }
 
@@ -247,6 +257,8 @@ SchemaPtr BindComponent() {
         .Field("visible", B::Text(TextFormat::Expression), "보일지. 예) state == \"drive\"")
         .Field("color", B::Text(TextFormat::Expression),
                "색 문자열을 내는 식. 예) math.select(danger, \"#ff4040\", \"#ffffff\")")
+        .Field("pose", B::Text(TextFormat::Expression),
+               "animator 포즈 이름을 내는 식. 예) math.select(speed > 0.05, \"walk\", \"idle\")")
         .Example(std::move(example))
         .Pitfall("position: x", "position: [\"x\", 0, 0]", "위치는 항상 세 칸이다. 바꾸지 않는 칸은 숫자로 둔다")
         .Build();
