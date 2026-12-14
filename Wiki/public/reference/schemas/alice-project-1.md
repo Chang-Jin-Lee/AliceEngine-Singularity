@@ -14,6 +14,7 @@
 | `startScene` | `string` | ✓ |  | 실행 시 처음 여는 씬 |
 | `contentRoot` | `string` |  | `"Content"` | 콘텐츠 문서들의 루트 디렉터리 |
 | `renderer` | `object` |  |  | 렌더링 설정 |
+| `simulation` | `object` |  |  | 게임 실행 설정 |
 | `budgets` | `object` |  |  | 프로파일러 존별 프레임 예산(밀리초). 넘으면 구조화 로그가 나간다. 예) { Frame: 16.6, Render: 8.0, Physics: 2.0 } |
 | `logging` | `object` |  |  | 로깅 설정 |
 | `platforms` | `[windows | macos | linux | ios | android | console]` |  |  | 빌드 대상 플랫폼 |

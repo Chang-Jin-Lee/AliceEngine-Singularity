@@ -88,4 +88,8 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        # CI 의 Windows 파이썬은 cp1252 로 출력한다 — 한글 메시지가 UnicodeEncodeError 로 죽는다.
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main(sys.argv[1:]))

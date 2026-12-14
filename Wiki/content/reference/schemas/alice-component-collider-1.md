@@ -1,6 +1,6 @@
 ---
 title: Collider
-description: 충돌 형상. 모양에 따라 쓰는 필드가 다르다
+description: "충돌 형상. 모양에 따라 쓰는 필드가 다르다"
 schemaId: alice/component/collider/1
 generated: true
 ---

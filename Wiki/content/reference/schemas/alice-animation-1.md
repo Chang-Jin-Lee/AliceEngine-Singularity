@@ -1,6 +1,6 @@
 ---
 title: Animation
-description: 클립과 상태 그래프. 블렌드와 전이를 값으로 기술한다
+description: "클립과 상태 그래프. 블렌드와 전이를 값으로 기술한다"
 schemaId: alice/animation/1
 generated: true
 ---

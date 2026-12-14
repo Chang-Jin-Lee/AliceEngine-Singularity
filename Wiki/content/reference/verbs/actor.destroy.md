@@ -1,6 +1,6 @@
 ---
 title: actor.destroy
-description: 액터를 제거한다
+description: "액터를 제거한다"
 verbId: actor.destroy
 generated: true
 ---

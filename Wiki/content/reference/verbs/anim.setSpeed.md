@@ -1,6 +1,6 @@
 ---
 title: anim.setSpeed
-description: 재생 속도 배율을 바꾼다
+description: "재생 속도 배율을 바꾼다"
 verbId: anim.setSpeed
 generated: true
 ---

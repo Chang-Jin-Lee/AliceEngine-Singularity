@@ -1,6 +1,6 @@
 {
   "engine": "AliceEngine-Singularity",
-  "count": 32,
+  "count": 33,
   "note": "콘텐츠 문서의 do: 목록에서 쓸 수 있는 동사 전부. 각 항목의 args 는 JSON Schema 이다",
   "verbs": [
     {
@@ -1074,6 +1074,37 @@
         "required": [
           "name",
           "amount"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "var.compute",
+      "summary": "식의 값을 변수에 넣는다",
+      "description": "식은 규칙의 when 과 같은 순간(틱 시작 스냅샷 + derive)에 평가되고, 적용은 그 뒤에 한다. 그래서 x 와 v 를 같은 틱에 갱신해도 서로의 새 값을 보지 않는다",
+      "tags": [
+        "flow"
+      ],
+      "deterministic": true,
+      "cost": "trivial",
+      "args": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "x-alice-format": "identifier",
+            "description": "변수 이름"
+          },
+          "expr": {
+            "type": "string",
+            "x-alice-format": "expression",
+            "description": "새 값을 내는 식. 같은 틱의 다른 규칙과 같은 스냅샷을 읽는다"
+          }
+        },
+        "required": [
+          "name",
+          "expr"
         ],
         "additionalProperties": false
       }

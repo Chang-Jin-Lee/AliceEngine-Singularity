@@ -1,6 +1,6 @@
 ---
 title: var.add
-description: 숫자 변수에 값을 더한다
+description: "숫자 변수에 값을 더한다"
 verbId: var.add
 generated: true
 ---

@@ -1,6 +1,6 @@
 ---
 title: Particles
-description: effect 문서를 이 액터 위치에서 재생한다
+description: "effect 문서를 이 액터 위치에서 재생한다"
 schemaId: alice/component/particles/1
 generated: true
 ---

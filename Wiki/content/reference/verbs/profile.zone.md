@@ -1,6 +1,6 @@
 ---
 title: profile.zone
-description: 이 동작 묶음을 프로파일러 존으로 감싼다
+description: "이 동작 묶음을 프로파일러 존으로 감싼다"
 verbId: profile.zone
 generated: true
 ---

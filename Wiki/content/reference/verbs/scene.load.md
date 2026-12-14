@@ -1,6 +1,6 @@
 ---
 title: scene.load
-description: 다른 씬으로 전환한다
+description: "다른 씬으로 전환한다"
 verbId: scene.load
 generated: true
 ---

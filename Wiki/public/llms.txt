@@ -43,16 +43,20 @@ HTML 을 파싱할 필요가 없다.
 - [Behavior](/reference/schemas/alice-behavior-1.md): 액터의 동작을 규칙으로 적는다. **이 엔진에는 게임플레이 스크립트 언어가 없다.** 언리얼의 C++/블루프린트, 유니티의 C# 이 있던 자리를 이 문서가 대신한다. 규칙은 선언적이고, 순서에 의존하지 않으며, 조건이 참이 될 때만 실행된다
 - [Animator](/reference/schemas/alice-component-animator-1.md): animation 문서의 상태 그래프를 이 액터의 스키닝 메시에 적용한다
 - [Audio Source](/reference/schemas/alice-component-audioSource-1.md): 이 액터의 위치에서 소리를 낸다
+- [Bind](/reference/schemas/alice-component-bind-1.md): 게임 상태를 화면에 잇는다. 각 칸은 수 또는 식이고 매 프레임 평가된다. 식은 씬의 모든 behavior 변수와 derive 값을 읽을 수 있다. 상태를 바꾸지는 않는다
 - [Camera](/reference/schemas/alice-component-camera-1.md): 장면을 촬영한다. priority 가 가장 높은 카메라가 화면을 담당한다
 - [Platformer Character 2D](/reference/schemas/alice-component-character2d-1.md): XY 평면의 비회전 사각형 캐릭터. box collider와 함께 사용하며 고정 지형과 충돌한다
 - [Collider](/reference/schemas/alice-component-collider-1.md): 충돌 형상. 모양에 따라 쓰는 필드가 다르다
 - [Light](/reference/schemas/alice-component-light-1.md): 장면을 밝힌다
 - [Mesh](/reference/schemas/alice-component-mesh-1.md): 정적/스키닝 메시를 그린다
 - [Particles](/reference/schemas/alice-component-particles-1.md): effect 문서를 이 액터 위치에서 재생한다
+- [Primitive](/reference/schemas/alice-component-primitive-1.md): 엔진이 코드로 만드는 기본 도형을 그린다. 크기는 transform.scale 로 정한다 (단위 도형 = 1m)
 - [Rigidbody](/reference/schemas/alice-component-rigidbody-1.md): 물리 시뮬레이션에 참여한다. Collider 가 함께 있어야 의미가 있다
+- [Text](/reference/schemas/alice-component-text-1.md): 화면 글자(HUD). 1920×1080 가상 화면 기준으로 배치하고 창 크기에 맞춰 늘린다. {식} 은 매 프레임 값으로 바뀐다. 예) "주문 {order + 1}/4", 소수 자리: {timeLeft:.2f}
 - [Transform](/reference/schemas/alice-component-transform-1.md): 월드 공간에서의 위치·회전·크기. 모든 액터가 암묵적으로 하나 가진다
 - [Effect](/reference/schemas/alice-effect-1.md): 파티클 이펙트. 에미터를 겹쳐 하나의 연출을 만든다
 - [Input Map](/reference/schemas/alice-input-1.md): 물리 입력을 이름 있는 행동으로 바꾼다. 행동 문서는 키가 아니라 이름을 참조하므로 PC·패드·터치를 같은 콘텐츠로 지원할 수 있다
+- [Local Assets](/reference/schemas/alice-local-assets-1.md): 게임 문서의 논리 애셋 이름을 이 PC 의 파일로 바꾼다. 파일이 있으면 그것을, 없으면 게임 폴더 Assets/ 의 공개 대체물을 쓴다. Games/LocalAssets.yaml 로 두며 저장소에 올리지 않는다
 - [Material](/reference/schemas/alice-material-1.md): 표면이 빛에 어떻게 반응하는지. 셰이더 코드를 쓰지 않고 값으로 기술한다
 - [Physics Material](/reference/schemas/alice-physics-1.md): 표면의 마찰과 반발. 얼음·고무·금속의 차이가 여기서 온다
 - [Project](/reference/schemas/alice-project-1.md): 프로젝트 전체 설정. 엔진이 가장 먼저 읽는 문서다
@@ -89,6 +93,7 @@ HTML 을 파싱할 필요가 없다.
 - [transform.setScale](/reference/verbs/transform.setScale.md): 크기를 설정한다
 - [transform.translate](/reference/verbs/transform.translate.md): 현재 위치에서 상대적으로 움직인다
 - [var.add](/reference/verbs/var.add.md): 숫자 변수에 값을 더한다
+- [var.compute](/reference/verbs/var.compute.md): 식의 값을 변수에 넣는다
 - [var.set](/reference/verbs/var.set.md): 행동의 지역 변수 값을 바꾼다
 - [vfx.spawn](/reference/verbs/vfx.spawn.md): effect 문서를 한 번 재생한다
 - [vfx.stop](/reference/verbs/vfx.stop.md): 재생 중인 이펙트를 멈춘다

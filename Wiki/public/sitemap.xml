@@ -19,16 +19,20 @@
   <url><loc>/reference/schemas/alice-behavior-1/</loc></url>
   <url><loc>/reference/schemas/alice-component-animator-1/</loc></url>
   <url><loc>/reference/schemas/alice-component-audioSource-1/</loc></url>
+  <url><loc>/reference/schemas/alice-component-bind-1/</loc></url>
   <url><loc>/reference/schemas/alice-component-camera-1/</loc></url>
   <url><loc>/reference/schemas/alice-component-character2d-1/</loc></url>
   <url><loc>/reference/schemas/alice-component-collider-1/</loc></url>
   <url><loc>/reference/schemas/alice-component-light-1/</loc></url>
   <url><loc>/reference/schemas/alice-component-mesh-1/</loc></url>
   <url><loc>/reference/schemas/alice-component-particles-1/</loc></url>
+  <url><loc>/reference/schemas/alice-component-primitive-1/</loc></url>
   <url><loc>/reference/schemas/alice-component-rigidbody-1/</loc></url>
+  <url><loc>/reference/schemas/alice-component-text-1/</loc></url>
   <url><loc>/reference/schemas/alice-component-transform-1/</loc></url>
   <url><loc>/reference/schemas/alice-effect-1/</loc></url>
   <url><loc>/reference/schemas/alice-input-1/</loc></url>
+  <url><loc>/reference/schemas/alice-local-assets-1/</loc></url>
   <url><loc>/reference/schemas/alice-material-1/</loc></url>
   <url><loc>/reference/schemas/alice-physics-1/</loc></url>
   <url><loc>/reference/schemas/alice-project-1/</loc></url>
@@ -62,6 +66,7 @@
   <url><loc>/reference/verbs/transform.setScale/</loc></url>
   <url><loc>/reference/verbs/transform.translate/</loc></url>
   <url><loc>/reference/verbs/var.add/</loc></url>
+  <url><loc>/reference/verbs/var.compute/</loc></url>
   <url><loc>/reference/verbs/var.set/</loc></url>
   <url><loc>/reference/verbs/vfx.spawn/</loc></url>
   <url><loc>/reference/verbs/vfx.stop/</loc></url>

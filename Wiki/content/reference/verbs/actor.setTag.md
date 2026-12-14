@@ -1,6 +1,6 @@
 ---
 title: actor.setTag
-description: 액터에 태그를 붙이거나 뗀다
+description: "액터에 태그를 붙이거나 뗀다"
 verbId: actor.setTag
 generated: true
 ---

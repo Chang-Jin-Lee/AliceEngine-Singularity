@@ -1,6 +1,6 @@
 ---
 title: actor.setActive
-description: 액터를 켜거나 끈다
+description: "액터를 켜거나 끈다"
 verbId: actor.setActive
 generated: true
 ---

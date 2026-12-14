@@ -105,7 +105,8 @@ function schemaPage(entry, jsonSchema) {
   const required = new Set(jsonSchema.required || []);
   let md = '---\n';
   md += `title: ${entry.title || entry.id}\n`;
-  md += `description: ${(entry.description || '').replace(/\n/g, ' ')}\n`;
+  // 프런트매터는 YAML 이다. 설명에 ': ' 나 '{' 가 있으면 깨지므로 JSON 문자열(유효한 YAML 큰따옴표 스칼라)로 쓴다.
+  md += `description: ${JSON.stringify((entry.description || '').replace(/\n/g, ' '))}\n`;
   md += `schemaId: ${entry.id}\n`;
   md += 'generated: true\n';
   md += '---\n\n';
@@ -153,7 +154,7 @@ function schemaPage(entry, jsonSchema) {
 function verbPage(verb) {
   let md = '---\n';
   md += `title: ${verb.id}\n`;
-  md += `description: ${(verb.summary || '').replace(/\n/g, ' ')}\n`;
+  md += `description: ${JSON.stringify((verb.summary || '').replace(/\n/g, ' '))}\n`;
   md += `verbId: ${verb.id}\n`;
   md += 'generated: true\n';
   md += '---\n\n';

@@ -1,6 +1,6 @@
 ---
 title: actor.spawn
-description: actor 문서로부터 새 액터를 만든다
+description: "actor 문서로부터 새 액터를 만든다"
 verbId: actor.spawn
 generated: true
 ---

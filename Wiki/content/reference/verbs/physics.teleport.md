@@ -1,6 +1,6 @@
 ---
 title: physics.teleport
-description: 물리 보간 없이 즉시 이동시킨다. 순간이동에는 setPosition 대신 이것을 쓴다
+description: "물리 보간 없이 즉시 이동시킨다. 순간이동에는 setPosition 대신 이것을 쓴다"
 verbId: physics.teleport
 generated: true
 ---

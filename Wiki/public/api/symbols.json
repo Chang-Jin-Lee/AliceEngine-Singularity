@@ -101,6 +101,14 @@
       "maxArgs": 3
     },
     {
+      "name": "math.clamp01",
+      "kind": "function",
+      "type": "float",
+      "summary": "값을 [0, 1] 안으로 자른다",
+      "minArgs": 1,
+      "maxArgs": 1
+    },
+    {
       "name": "math.cos",
       "kind": "function",
       "type": "float",
@@ -159,6 +167,22 @@
       "kind": "function",
       "type": "int",
       "summary": "반올림",
+      "minArgs": 1,
+      "maxArgs": 1
+    },
+    {
+      "name": "math.select",
+      "kind": "function",
+      "type": "any",
+      "summary": "조건이 참이면 둘째, 아니면 셋째 값",
+      "minArgs": 3,
+      "maxArgs": 3
+    },
+    {
+      "name": "math.sign",
+      "kind": "function",
+      "type": "float",
+      "summary": "부호(-1, 0, 1)",
       "minArgs": 1,
       "maxArgs": 1
     },
@@ -235,6 +259,22 @@
       "kind": "property",
       "type": "vec3",
       "summary": "이 액터의 월드 위치"
+    },
+    {
+      "name": "table.count",
+      "kind": "function",
+      "type": "int",
+      "summary": "표의 행 수",
+      "minArgs": 1,
+      "maxArgs": 1
+    },
+    {
+      "name": "table.get",
+      "kind": "function",
+      "type": "any",
+      "summary": "behavior tables 의 값. table.get(\"표\", 행(0부터), \"열\")",
+      "minArgs": 3,
+      "maxArgs": 3
     },
     {
       "name": "time.delta",

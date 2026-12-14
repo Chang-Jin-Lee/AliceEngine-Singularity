@@ -1,6 +1,6 @@
 ---
 title: transform.setPosition
-description: 액터를 특정 위치로 옮긴다
+description: "액터를 특정 위치로 옮긴다"
 verbId: transform.setPosition
 generated: true
 ---

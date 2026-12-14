@@ -1,6 +1,6 @@
 ---
 title: var.set
-description: 행동의 지역 변수 값을 바꾼다
+description: "행동의 지역 변수 값을 바꾼다"
 verbId: var.set
 generated: true
 ---

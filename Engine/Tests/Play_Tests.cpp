@@ -105,7 +105,7 @@ ALICE_TEST(PuddingBrake, LoadsWithoutDiagnostics) {
     DiagnosticBag diags;
     auto game = play::Game::Load(GameDir(), diags);
     ALICE_REQUIRE_MSG(game != nullptr, diags.ToPretty());
-    ALICE_CHECK_EQ(diags.Size(), static_cast<usize>(0));
+    ALICE_CHECK_EQ(static_cast<u64>(diags.Size()), 0u);   // usize 는 macOS 에서 unsigned long — u64 로 맞춘다
     ALICE_CHECK(std::fabs(game->FixedDelta() - 1.0 / 60.0) < 1e-12);
 }
 

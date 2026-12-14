@@ -1,6 +1,6 @@
 ---
 title: debug.draw
-description: 디버그 도형을 한 프레임 그린다
+description: "디버그 도형을 한 프레임 그린다"
 verbId: debug.draw
 generated: true
 ---

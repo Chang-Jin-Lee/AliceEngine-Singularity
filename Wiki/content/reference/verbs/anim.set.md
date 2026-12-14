@@ -1,6 +1,6 @@
 ---
 title: anim.set
-description: 애니메이션 파라미터 값을 설정한다
+description: "애니메이션 파라미터 값을 설정한다"
 verbId: anim.set
 generated: true
 ---

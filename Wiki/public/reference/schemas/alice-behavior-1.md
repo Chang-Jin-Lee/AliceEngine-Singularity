@@ -11,7 +11,9 @@
 | `schema` | `string` | ✓ |  | 항상 alice/behavior/1 |
 | `name` | `string` | ✓ |  | 사람이 읽는 이름. 문서 안에서 참조 대상이 된다 |
 | `rules` | `[object]` | ✓ |  | 규칙 목록 |
-| `variables` | `object` |  |  | 이 행동이 쓰는 지역 변수와 초깃값 |
+| `variables` | `object` |  |  | 상태 변수와 초깃값(수·참거짓·문자열). 게임을 실행하면 씬의 모든 behavior 가 공유한다 |
+| `derive` | `object` |  |  | 매 틱 다시 계산하는 값. 이름: 식. 변수·입력·시간·다른 derive 를 읽는다. 의존 순서는 엔진이 정한다. 상태를 바꾸지 않으므로 규칙 순서와 무관하다 |
+| `tables` | `object` |  |  | 고정 데이터 표. 이름: [행, ...]. 식에서 table.get("표", 행, "열") 로 읽는다 |
 
 ## 예시
 

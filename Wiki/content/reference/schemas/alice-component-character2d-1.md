@@ -1,6 +1,6 @@
 ---
 title: Platformer Character 2D
-description: XY 평면의 비회전 사각형 캐릭터. box collider와 함께 사용하며 고정 지형과 충돌한다
+description: "XY 평면의 비회전 사각형 캐릭터. box collider와 함께 사용하며 고정 지형과 충돌한다"
 schemaId: alice/component/character2d/1
 generated: true
 ---

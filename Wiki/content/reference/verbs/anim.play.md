@@ -1,6 +1,6 @@
 ---
 title: anim.play
-description: 상태 그래프의 특정 상태로 즉시 전환한다
+description: "상태 그래프의 특정 상태로 즉시 전환한다"
 verbId: anim.play
 generated: true
 ---
