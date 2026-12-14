@@ -58,6 +58,7 @@ HUB_MODEL = setting("hub_model", "qwen4-35b-a3b-ud-q5_k_xl")
 W1_HOST = setting("w1_host", "w1")
 W1_REMOTE = {"connectionId": setting("w1_connection"), "modelId": setting("w1_model")}
 W1_ROOT = r"C:\AliceForge"
+W1_MAX_CHARS = 16000
 W1_REPO = W1_ROOT + r"\AliceEngine-Singularity"
 REPO_URL = "https://github.com/Chang-Jin-Lee/AliceEngine-Singularity.git"
 ROOT = Path(__file__).resolve().parents[2]
@@ -119,7 +120,13 @@ def ask_w1(prompt: str, timeout_s: float = 900) -> str:
         raise SystemExit("forge.w1.no_connection: ~/.alice-forge.json 에 w1_connection·w1_model 을 적어라 "
                          "(허브 Strata 앱 설정 → 모델 연결에서 확인)")
     chat_id = "s_aliceforge_" + secrets.token_hex(4)
-    body = {"sessionId": chat_id, "message": SYSTEM + "\n\n" + prompt, "mode": "manual",
+    # 앱 에이전트는 도구로 파일을 찾으려 든다(전부 거절된다). 코드는 본문에 있다고 못 박는다.
+    # 또 w1 모델은 맥락이 작아 긴 본문을 요약해 버린다(2026-12-14: 40KB 를 보냈더니 "파일을 못 찾았다").
+    if len(prompt) > W1_MAX_CHARS:
+        raise SystemExit(f"forge.w1.too_long: 질문이 {len(prompt)}자다. w1 은 {W1_MAX_CHARS}자 이하로 나눠 묻거나, "
+                         "허브가 비었을 때 --to=hub 로 물어라")
+    note = "도구를 쓰지 마라. 필요한 코드와 자료는 전부 이 메시지 안에 있다.\n\n"
+    body = {"sessionId": chat_id, "message": SYSTEM + "\n" + note + prompt, "mode": "manual",
             "thinking": "Low", "history": [], "remoteModel": W1_REMOTE}
     text, error = [], None
     t0 = time.time()

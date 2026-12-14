@@ -807,6 +807,10 @@ void Game::BuildFrame(Frame& out) const {
             else if (an == "top" || an == "center" || an == "bottom") ax = 960;
             if (an.starts_with("bottom")) ay = 1080;
             else if (an == "center" || an == "left" || an == "right") ay = 540;
+            t.anchorX = ax / 1920.0f;
+            t.anchorY = ay / 1080.0f;
+            t.offsetX = a.offsetX;
+            t.offsetY = a.offsetY;
             t.x = ax + a.offsetX;
             t.y = ay + a.offsetY;
             t.size = a.textSize;

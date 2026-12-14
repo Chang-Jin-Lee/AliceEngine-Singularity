@@ -584,8 +584,17 @@ struct Renderer::Impl {
 
         FrameCB fc;
         const float aspect = static_cast<float>(width) / static_cast<float>(std::max(1, height));
+        // 화각(fov)은 16:9 기준의 세로 화각이다. 더 좁은 창에서는 가로 화각을 지키고 세로를 넓힌다(Hor+/Vert-)
+        // — 아니면 좁은 창에서 양옆의 카트·손님이 잘린다.
+        float fov = f.camera.fov;
+        constexpr float kDesignAspect = 16.0f / 9.0f;
+        if (aspect < kDesignAspect) {
+            const float halfV = fov * 0.5f * math::kPi / 180.0f;
+            const float halfH = std::atan(std::tan(halfV) * kDesignAspect);
+            fov = std::min(150.0f, 2.0f * std::atan(std::tan(halfH) / aspect) * 180.0f / math::kPi);
+        }
         fc.viewProj = Mat4::LookAtLH(f.camera.position, f.camera.target, {0, 1, 0}) *
-                      Mat4::PerspectiveLH(f.camera.fov, aspect, f.camera.nearZ, f.camera.farZ);
+                      Mat4::PerspectiveLH(fov, aspect, f.camera.nearZ, f.camera.farZ);
         const Vec3 ld = math::Normalize(f.light.direction);
         fc.lightDir = {ld.x, ld.y, ld.z, 0};
         fc.lightColor = {f.light.color.x * f.light.intensity, f.light.color.y * f.light.intensity,
@@ -633,17 +642,16 @@ struct Renderer::Impl {
         ctx->PSSetConstantBuffers(0, 1, quadCb.GetAddressOf());
         ctx->PSSetSamplers(0, 1, sampler.GetAddressOf());
 
-        // 1920×1080 가상 화면 → 실제 창. 비율이 달라도 가상 화면 전체가 창 안에 들어오게 작은 쪽 배율로
-        // 맞추고 가운데 정렬한다. 세로 기준으로만 맞추면 16:9 보다 좁은 창에서 오른쪽 HUD 가 잘린다.
+        // 글자 크기·여백은 1920×1080 가상 화면 기준이다. 배율은 작은 쪽으로 잡아(16:9 보다 좁은 창에서도
+        // 넘치지 않게) 크기에만 쓰고, 위치는 실제 창의 가장자리(anchor)에 붙인다. 세로 기준 배율에 가로를
+        // 가운데 정렬하던 처음 방식은 좁은 창에서 오른쪽 HUD 가 화면 밖으로 나갔다(PR #8 리뷰).
         const float scale = std::min(static_cast<float>(width) / 1920.0f, static_cast<float>(height) / 1080.0f);
-        const float xOffset = (static_cast<float>(width) - 1920.0f * scale) * 0.5f;
-        const float yOffset = (static_cast<float>(height) - 1080.0f * scale) * 0.5f;
         for (const play::DrawLabel& t : f.texts) {
             const int px = std::max(8, static_cast<int>(std::lround(t.size * scale)));
             const TextEntry* e = TextTexture(t.text, px);
             if (!e) continue;
-            float x = xOffset + t.x * scale;
-            const float y = yOffset + t.y * scale - static_cast<float>(e->h) * 0.5f;
+            float x = t.anchorX * static_cast<float>(width) + t.offsetX * scale;
+            const float y = t.anchorY * static_cast<float>(height) + t.offsetY * scale - static_cast<float>(e->h) * 0.5f;
             if (t.align == 0) x -= static_cast<float>(e->w) * 0.5f;
             else if (t.align == 1) x -= static_cast<float>(e->w);
             if (t.shadow) {

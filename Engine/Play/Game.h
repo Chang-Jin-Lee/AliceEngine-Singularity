@@ -49,7 +49,9 @@ struct DrawMesh {
 
 struct DrawLabel {
     std::string  text;
-    float        x = 0, y = 0;   ///< 1920×1080 가상 화면의 픽셀 좌표 (정렬 기준점)
+    float        x = 0, y = 0;   ///< 1920×1080 가상 화면의 픽셀 좌표 (정렬 기준점) = anchor·화면 + offset
+    float        anchorX = 0, anchorY = 0;   ///< 붙을 화면 가장자리 0..1 (0,0 왼쪽 위). 렌더러가 실제 창 크기에 붙인다
+    float        offsetX = 0, offsetY = 0;   ///< 가장자리에서 떨어진 거리(가상 화면 px)
     float        size = 32;      ///< 같은 가상 화면 기준 글자 높이(px)
     int          align = -1;     ///< -1 왼쪽, 0 가운데, 1 오른쪽
     math::Vec4   color{1, 1, 1, 1};
