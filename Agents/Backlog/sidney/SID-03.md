@@ -39,5 +39,5 @@ Engine/Runtime/Scene/*
 
 ## 후속
 
-- [SID-09](SID-09.md) — `Engine/Play` 를 이 로더 위로 옮긴다
-- [SID-10](SID-10.md) — 렌더 추출과 "계층을 World 에 둘 것인가"
+- [SID-10](SID-10.md) — `Engine/Play` 를 이 로더 위로 옮긴다
+- [SID-11](SID-11.md) — 렌더 추출과 "계층을 World 에 둘 것인가"

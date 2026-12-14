@@ -208,7 +208,7 @@ Runtime은 정렬을 맞춘 빈 저장소에 `construct`, 교체용 빈 저장�
 `ExtractRenderView(view)`는 현재 변환을 읽어 mesh/camera/light 배열을 새로 만듭니다.
 SID-03이 만든 기본 컴포넌트 바인딩(스키마에 맞춰 9개가 아니라 13개)과 네이티브 타입을
 사용합니다. 추출 구현은 SID-03에 들어가지 않았습니다. 계층이 World 밖(`Scene`)에 있어
-`ExtractRenderView(view)`만으로는 부모 변환을 알 수 없기 때문이며, 그 결정은 SID-10이 맡습니다. 등록 이름은 `FindComponent`로 조회하며 임의의 ID를 가정하지 않습니다.
+`ExtractRenderView(view)`만으로는 부모 변환을 알 수 없기 때문이며, 그 결정은 SID-11이 맡습니다. 등록 이름은 `FindComponent`로 조회하며 임의의 ID를 가정하지 않습니다.
 필요한 등록 자체가 없거나 타입이 다르면 진단을 반환합니다. 등록은 있으나 엔티티에
 해당 컴포넌트가 없으면 그 배열에 항목을 만들지 않습니다. 대상이 없으면 빈 배열이 성공입니다.
 
@@ -295,7 +295,7 @@ SID-03의 활성 계층 밖 엔티티와 `mesh.visible=false`는 추출에서 �
 | `runtime.scene.duplicate_actor_name` | 같은 씬에서 액터 이름 중복 (경고) / 이름을 유일하게 |
 | `runtime.scene.entity_unknown` | 이 Scene이 만들지 않은 엔티티로 계층 질의 / `Scene::Actors()`의 ID 사용 |
 
-조건 연산/추출 도메인의 구체적인 오류 코드는 SID-04/SID-10에서 진단 테스트와 함께
+조건 연산/추출 도메인의 구체적인 오류 코드는 SID-04/SID-11에서 진단 테스트와 함께
 확장합니다. 이 표의 코드를 변경하거나 기존 스키마 진단을 새 코드로 덮어쓰지 않습니다.
 
 기본 빌드의 `Alice.Runtime.Contracts`가 헤더 6개를 각각 단독 컴파일하고 소비자 예제와
@@ -338,9 +338,9 @@ move-construct 후 원본을 파괴하며, 제거 시 마지막 원소를 이동
 **계층은 World 밖에 있습니다.** 이름·태그·active·부모/자식은 `Scene::Actors()`가 들고,
 `Scene::WorldFromLocal`이 `parent * T * Ry * Rx * Rz * S`로 합성합니다. 스키마에 없는 문자열
 컴포넌트를 ECS에 넣지 않는다는 위 계약을 지키기 위해서입니다. 대가로 `ExtractRenderView(view)`가
-부모를 볼 수 없으므로, 계층을 World로 옮길지(스키마 결정) 추출 서명을 바꿀지는 SID-10에서 정합니다.
+부모를 볼 수 없으므로, 계층을 World로 옮길지(스키마 결정) 추출 서명을 바꿀지는 SID-11에서 정합니다.
 
-`Engine/Play`는 아직 이 로더를 쓰지 않고 자기 방식으로 씬을 읽습니다. 옮기는 일은 SID-09입니다.
+`Engine/Play`는 아직 이 로더를 쓰지 않고 자기 방식으로 씬을 읽습니다. 옮기는 일은 SID-10입니다.
 
 ### 대안과 비용
 
