@@ -1,6 +1,6 @@
 ---
 title: audio.play
-description: sound 문서를 재생한다
+description: "sound 문서를 재생한다"
 verbId: audio.play
 generated: true
 ---

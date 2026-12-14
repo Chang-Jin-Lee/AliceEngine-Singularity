@@ -1,6 +1,6 @@
 ---
 title: transform.translate
-description: 현재 위치에서 상대적으로 움직인다
+description: "현재 위치에서 상대적으로 움직인다"
 verbId: transform.translate
 generated: true
 ---

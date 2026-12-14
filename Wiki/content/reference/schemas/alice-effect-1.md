@@ -1,6 +1,6 @@
 ---
 title: Effect
-description: 파티클 이펙트. 에미터를 겹쳐 하나의 연출을 만든다
+description: "파티클 이펙트. 에미터를 겹쳐 하나의 연출을 만든다"
 schemaId: alice/effect/1
 generated: true
 ---

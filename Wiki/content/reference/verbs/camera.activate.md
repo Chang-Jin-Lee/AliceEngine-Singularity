@@ -1,6 +1,6 @@
 ---
 title: camera.activate
-description: 이 카메라를 화면 담당으로 만든다
+description: "이 카메라를 화면 담당으로 만든다"
 verbId: camera.activate
 generated: true
 ---

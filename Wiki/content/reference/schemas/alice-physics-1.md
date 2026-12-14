@@ -1,6 +1,6 @@
 ---
 title: Physics Material
-description: 표면의 마찰과 반발. 얼음·고무·금속의 차이가 여기서 온다
+description: "표면의 마찰과 반발. 얼음·고무·금속의 차이가 여기서 온다"
 schemaId: alice/physics/1
 generated: true
 ---

@@ -1,6 +1,6 @@
 ---
 title: Animator
-description: animation 문서의 상태 그래프를 이 액터의 스키닝 메시에 적용한다
+description: "animation 문서의 상태 그래프를 이 액터의 스키닝 메시에 적용한다"
 schemaId: alice/component/animator/1
 generated: true
 ---

@@ -6,7 +6,11 @@ order: 1
 
 # 현재 실행 상태와 개발 순서
 
-> 기준: 2026-09-16 · Runtime ECS + 대화형 Windows 에디터 · 엔진 버전 0.1.0
+> 기준: 2026-12-14 · 첫 플레이 가능한 게임(PUDDING BRAKE!) + Play 규칙 런타임 + D3D11 플레이어 · 엔진 버전 0.1.0
+
+**플레이할 수 있는 게임이 생겼습니다.** `Games/PuddingBrake/Play.bat` 을 더블클릭하십시오.
+게임 로직은 전부 YAML 문서(`Alice.Play` 규칙 런타임)이고, 화면은 Windows 의 D3D11 로 그립니다.
+[Games/README.md](https://github.com/Chang-Jin-Lee/AliceEngine-Singularity/blob/main/Games/README.md) 를 보십시오.
 
 **Windows 에디터와 `alice` 콘텐츠 도구를 실행할 수 있습니다.** 에디터에서 씬의 액터를
 선택하고 속성을 수정·검증·저장할 수 있습니다. CubePlayground에서 입력과 Transform을 Play/Stop으로 확인합니다.
@@ -28,6 +32,9 @@ order: 1
 | 그래픽 추상화 | RHI 인터페이스와 검증용 Null 백엔드 | `alice doctor --json` |
 | Runtime ECS | World·컴포넌트 등록·연속 저장·질의·지연 파괴·읽기 가드 구현 | `Engine/Runtime/ECS/`, `Alice.Tests`, [아키텍처](/guide/architecture/#runtime-contract) |
 | Runtime 후속 계약 | 렌더 패킷·규칙 실행 공개 헤더와 컴파일 검사 | `Engine/Runtime/RenderExtraction.h`, `Rules.h` |
+| 게임 실행 | YAML 규칙 런타임, D3D11 플레이어(한글 HUD·합성음·패드), 화면 없는 리플레이 판정 | `Games/PuddingBrake/Play.bat`, `alice play Games/PuddingBrake --check` |
+| 자동 화면 QA | 창 없이 리플레이 장면을 PNG 로 (SSH·CI 세션도 가능) | `AlicePlayer <게임> --replay=... --shot=a.png` |
+| 허브↔노트북 작업 | w1 에서 받아 빌드·검증·스크린샷, 비어 있는 Qwen 에 리뷰 요청 | `python Tools/Forge/forge.py status` |
 | 위키 | 정적 사이트, 문서 원문, JSON 레퍼런스, AI용 문서 목록 | `Wiki/`에서 `npm run build` 후 `npm start` |
 
 **동사가 목록에 있다는 것은 문법과 인자를 검증한다는 뜻입니다.** 예를 들어

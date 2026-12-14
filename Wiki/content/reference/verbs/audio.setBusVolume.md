@@ -1,6 +1,6 @@
 ---
 title: audio.setBusVolume
-description: 믹서 버스의 음량을 바꾼다
+description: "믹서 버스의 음량을 바꾼다"
 verbId: audio.setBusVolume
 generated: true
 ---

@@ -1,6 +1,6 @@
 ---
 title: vfx.spawn
-description: effect 문서를 한 번 재생한다
+description: "effect 문서를 한 번 재생한다"
 verbId: vfx.spawn
 generated: true
 ---

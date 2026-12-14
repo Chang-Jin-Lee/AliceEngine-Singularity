@@ -1,6 +1,6 @@
 ---
 title: anim.trigger
-description: trigger 타입 파라미터를 한 프레임 켠다
+description: "trigger 타입 파라미터를 한 프레임 켠다"
 verbId: anim.trigger
 generated: true
 ---

@@ -71,6 +71,18 @@
             "animator": {
               "$ref": "./alice-component-animator-1.schema.json",
               "description": "animation 문서의 상태 그래프를 이 액터의 스키닝 메시에 적용한다"
+            },
+            "primitive": {
+              "$ref": "./alice-component-primitive-1.schema.json",
+              "description": "엔진이 코드로 만드는 기본 도형을 그린다. 크기는 transform.scale 로 정한다 (단위 도형 = 1m)"
+            },
+            "bind": {
+              "$ref": "./alice-component-bind-1.schema.json",
+              "description": "게임 상태를 화면에 잇는다. 각 칸은 수 또는 식이고 매 프레임 평가된다. 식은 씬의 모든 behavior 변수와 derive 값을 읽을 수 있다. 상태를 바꾸지는 않는다"
+            },
+            "text": {
+              "$ref": "./alice-component-text-1.schema.json",
+              "description": "화면 글자(HUD). 1920×1080 가상 화면 기준으로 배치하고 창 크기에 맞춰 늘린다. {식} 은 매 프레임 값으로 바뀐다. 예) \"주문 {order + 1}/4\", 소수 자리: {timeLeft:.2f}"
             }
           },
           "additionalProperties": false,
@@ -327,9 +339,53 @@
           "type": "object",
           "properties": {},
           "additionalProperties": {
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              }
+            ]
           },
-          "description": "이 행동이 쓰는 지역 변수와 초깃값"
+          "description": "상태 변수와 초깃값(수·참거짓·문자열). 게임을 실행하면 씬의 모든 behavior 가 공유한다"
+        },
+        "derive": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "type": "string",
+            "x-alice-format": "expression"
+          },
+          "description": "매 틱 다시 계산하는 값. 이름: 식. 변수·입력·시간·다른 derive 를 읽는다. 의존 순서는 엔진이 정한다. 상태를 바꾸지 않으므로 규칙 순서와 무관하다"
+        },
+        "tables": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            }
+          },
+          "description": "고정 데이터 표. 이름: [행, ...]. 식에서 table.get(\"표\", 행, \"열\") 로 읽는다"
         }
       },
       "required": [
@@ -435,6 +491,109 @@
       "description": "이 액터의 위치에서 소리를 낸다",
       "x-alice-schema-id": "alice/component/audioSource/1"
     },
+    "alice/component/bind/1": {
+      "type": "object",
+      "properties": {
+        "position": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "x-alice-format": "expression"
+              }
+            ]
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "위치 [x, y, z]"
+        },
+        "rotation": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "x-alice-format": "expression"
+              }
+            ]
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "오일러 각(도)"
+        },
+        "scale": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "x-alice-format": "expression"
+              }
+            ]
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "배율"
+        },
+        "target": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "x-alice-format": "expression"
+              }
+            ]
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "카메라가 바라볼 점. camera 컴포넌트가 있을 때만"
+        },
+        "visible": {
+          "type": "string",
+          "x-alice-format": "expression",
+          "description": "보일지. 예) state == \"drive\""
+        },
+        "color": {
+          "type": "string",
+          "x-alice-format": "expression",
+          "description": "색 문자열을 내는 식. 예) math.select(danger, \"#ff4040\", \"#ffffff\")"
+        }
+      },
+      "additionalProperties": false,
+      "title": "Bind",
+      "description": "게임 상태를 화면에 잇는다. 각 칸은 수 또는 식이고 매 프레임 평가된다. 식은 씬의 모든 behavior 변수와 derive 값을 읽을 수 있다. 상태를 바꾸지는 않는다",
+      "examples": [
+        {
+          "position": [
+            "x",
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "x-alice-pitfalls": [
+        {
+          "wrong": "position: x",
+          "right": "position: [\"x\", 0, 0]",
+          "why": "위치는 항상 세 칸이다. 바꾸지 않는 칸은 숫자로 둔다"
+        }
+      ],
+      "x-alice-schema-id": "alice/component/bind/1"
+    },
     "alice/component/camera/1": {
       "type": "object",
       "properties": {
@@ -497,6 +656,15 @@
             }
           ],
           "description": "색상. \"#rrggbb\" 문자열 또는 [r, g, b, a] 배열(0..1)"
+        },
+        "target": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "바라볼 점. 있으면 transform.rotation 대신 이 점을 본다"
         }
       },
       "additionalProperties": false,
@@ -775,6 +943,56 @@
       "description": "effect 문서를 이 액터 위치에서 재생한다",
       "x-alice-schema-id": "alice/component/particles/1"
     },
+    "alice/component/primitive/1": {
+      "type": "object",
+      "properties": {
+        "shape": {
+          "type": "string",
+          "enum": [
+            "cube",
+            "sphere",
+            "cylinder",
+            "plane",
+            "cone"
+          ],
+          "description": "도형 종류"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "x-alice-format": "color-hex",
+              "description": "16진 색상. 예) \"#ff8800\""
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          ],
+          "description": "색상. \"#rrggbb\" 문자열 또는 [r, g, b, a] 배열(0..1)",
+          "default": "#ffffff"
+        }
+      },
+      "required": [
+        "shape"
+      ],
+      "additionalProperties": false,
+      "title": "Primitive",
+      "description": "엔진이 코드로 만드는 기본 도형을 그린다. 크기는 transform.scale 로 정한다 (단위 도형 = 1m)",
+      "x-alice-schema-id": "alice/component/primitive/1"
+    },
     "alice/component/rigidbody/1": {
       "type": "object",
       "properties": {
@@ -839,6 +1057,89 @@
         }
       ],
       "x-alice-schema-id": "alice/component/rigidbody/1"
+    },
+    "alice/component/text/1": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "표시할 글. {식} / {식:.2f} / {식:d} 를 넣을 수 있다"
+        },
+        "anchor": {
+          "type": "string",
+          "enum": [
+            "topLeft",
+            "top",
+            "topRight",
+            "left",
+            "center",
+            "right",
+            "bottomLeft",
+            "bottom",
+            "bottomRight"
+          ],
+          "description": "기준 위치",
+          "default": "topLeft"
+        },
+        "offset": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "기준 위치에서 떨어진 픽셀 [x, y] (y 는 아래가 +)"
+        },
+        "size": {
+          "type": "number",
+          "description": "글자 높이(px)",
+          "default": 40.0
+        },
+        "align": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "description": "가로 정렬",
+          "default": "left"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "x-alice-format": "color-hex",
+              "description": "16진 색상. 예) \"#ff8800\""
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          ],
+          "description": "색상. \"#rrggbb\" 문자열 또는 [r, g, b, a] 배열(0..1)",
+          "default": "#ffffff"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false,
+      "title": "Text",
+      "description": "화면 글자(HUD). 1920×1080 가상 화면 기준으로 배치하고 창 크기에 맞춰 늘린다. {식} 은 매 프레임 값으로 바뀐다. 예) \"주문 {order + 1}/4\", 소수 자리: {timeLeft:.2f}",
+      "x-alice-schema-id": "alice/component/text/1"
     },
     "alice/component/transform/1": {
       "type": "object",
@@ -1205,6 +1506,40 @@
       "title": "Input Map",
       "description": "물리 입력을 이름 있는 행동으로 바꾼다. 행동 문서는 키가 아니라 이름을 참조하므로 PC·패드·터치를 같은 콘텐츠로 지원할 수 있다",
       "x-alice-schema-id": "alice/input/1"
+    },
+    "alice/local-assets/1": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string",
+          "x-alice-format": "schema-id",
+          "description": "항상 alice/local-assets/1"
+        },
+        "roots": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "경로 앞부분의 별명. 예) { art: D:/Perforce_Art } → \"{art}/...\""
+        },
+        "assets": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "논리 이름: 이 PC 의 파일 경로"
+        }
+      },
+      "required": [
+        "schema",
+        "assets"
+      ],
+      "additionalProperties": false,
+      "title": "Local Assets",
+      "description": "게임 문서의 논리 애셋 이름을 이 PC 의 파일로 바꾼다. 파일이 있으면 그것을, 없으면 게임 폴더 Assets/ 의 공개 대체물을 쓴다. Games/LocalAssets.yaml 로 두며 저장소에 올리지 않는다",
+      "x-alice-schema-id": "alice/local-assets/1"
     },
     "alice/material/1": {
       "type": "object",
@@ -1581,6 +1916,19 @@
           "title": "Renderer Settings",
           "description": "렌더링 설정"
         },
+        "simulation": {
+          "type": "object",
+          "properties": {
+            "tickRate": {
+              "type": "integer",
+              "description": "고정 스텝 주파수(Hz). 게임 판정은 렌더 프레임과 무관하게 이 간격으로 돈다",
+              "default": 60
+            }
+          },
+          "additionalProperties": false,
+          "title": "Simulation Settings",
+          "description": "게임 실행 설정"
+        },
         "budgets": {
           "type": "object",
           "properties": {},
@@ -1819,7 +2167,59 @@
               "asset": {
                 "type": "string",
                 "x-alice-format": "asset-path",
-                "description": "오디오 파일 경로"
+                "description": "오디오 파일 경로 (wav). synth 와 둘 중 하나"
+              },
+              "synth": {
+                "type": "object",
+                "properties": {
+                  "wave": {
+                    "type": "string",
+                    "enum": [
+                      "sine",
+                      "square",
+                      "triangle",
+                      "saw",
+                      "noise"
+                    ],
+                    "description": "파형",
+                    "default": "sine"
+                  },
+                  "freq": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "description": "시작·끝 주파수(Hz) [start, end]"
+                  },
+                  "duration": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 5.0,
+                    "description": "길이(초)",
+                    "default": 0.15
+                  },
+                  "attack": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "description": "커지는 시간(초)",
+                    "default": 0.005
+                  },
+                  "volume": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1.0,
+                    "description": "0..1",
+                    "default": 0.6
+                  }
+                },
+                "required": [
+                  "freq"
+                ],
+                "additionalProperties": false,
+                "title": "Synth Tone",
+                "description": "엔진이 합성하는 효과음. 주파수가 start→end 로 미끄러지고 attack/decay 로 감싼다"
               },
               "weight": {
                 "type": "number",
@@ -1827,9 +2227,6 @@
                 "default": 1.0
               }
             },
-            "required": [
-              "asset"
-            ],
             "additionalProperties": false
           },
           "minItems": 1,

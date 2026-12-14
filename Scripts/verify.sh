@@ -118,9 +118,18 @@ step "샘플 콘텐츠" "alice check Samples 로 자세히 보십시오. 진단�
   "$ALICE" check Samples
 
 # ── 4. 문서 정규화 ─────────────────────────────────────────────────────────
+step "게임 콘텐츠" "alice check Games 로 자세히 보십시오. 진단에 고치는 법이 붙어 있습니다." \
+  "$ALICE" check Games
+
+step "개인 애셋 유출 검사" "CREDITS.md 에 출처를 적거나, 개인 애셋이면 git rm --cached 로 빼십시오." \
+  python3 Scripts/asset_guard.py
+
 [ "$FIX" = "1" ] && "$ALICE" fmt Samples >/dev/null 2>&1
+[ "$FIX" = "1" ] && "$ALICE" fmt Games >/dev/null 2>&1
 step "문서 정규화" "alice fmt Samples 를 돌리고 커밋하십시오. (--fix 로 자동 처리)" \
   "$ALICE" fmt Samples --check
+step "게임 문서 정규화" "alice fmt Games 를 돌리고 커밋하십시오. (--fix 로 자동 처리)" \
+  "$ALICE" fmt Games --check
 
 # ── 5. 생성물이 최신인지 ───────────────────────────────────────────────────
 check_schemas() {

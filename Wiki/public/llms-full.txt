@@ -43,16 +43,20 @@ HTML 을 파싱할 필요가 없다.
 - [Behavior](/reference/schemas/alice-behavior-1.md): 액터의 동작을 규칙으로 적는다. **이 엔진에는 게임플레이 스크립트 언어가 없다.** 언리얼의 C++/블루프린트, 유니티의 C# 이 있던 자리를 이 문서가 대신한다. 규칙은 선언적이고, 순서에 의존하지 않으며, 조건이 참이 될 때만 실행된다
 - [Animator](/reference/schemas/alice-component-animator-1.md): animation 문서의 상태 그래프를 이 액터의 스키닝 메시에 적용한다
 - [Audio Source](/reference/schemas/alice-component-audioSource-1.md): 이 액터의 위치에서 소리를 낸다
+- [Bind](/reference/schemas/alice-component-bind-1.md): 게임 상태를 화면에 잇는다. 각 칸은 수 또는 식이고 매 프레임 평가된다. 식은 씬의 모든 behavior 변수와 derive 값을 읽을 수 있다. 상태를 바꾸지는 않는다
 - [Camera](/reference/schemas/alice-component-camera-1.md): 장면을 촬영한다. priority 가 가장 높은 카메라가 화면을 담당한다
 - [Platformer Character 2D](/reference/schemas/alice-component-character2d-1.md): XY 평면의 비회전 사각형 캐릭터. box collider와 함께 사용하며 고정 지형과 충돌한다
 - [Collider](/reference/schemas/alice-component-collider-1.md): 충돌 형상. 모양에 따라 쓰는 필드가 다르다
 - [Light](/reference/schemas/alice-component-light-1.md): 장면을 밝힌다
 - [Mesh](/reference/schemas/alice-component-mesh-1.md): 정적/스키닝 메시를 그린다
 - [Particles](/reference/schemas/alice-component-particles-1.md): effect 문서를 이 액터 위치에서 재생한다
+- [Primitive](/reference/schemas/alice-component-primitive-1.md): 엔진이 코드로 만드는 기본 도형을 그린다. 크기는 transform.scale 로 정한다 (단위 도형 = 1m)
 - [Rigidbody](/reference/schemas/alice-component-rigidbody-1.md): 물리 시뮬레이션에 참여한다. Collider 가 함께 있어야 의미가 있다
+- [Text](/reference/schemas/alice-component-text-1.md): 화면 글자(HUD). 1920×1080 가상 화면 기준으로 배치하고 창 크기에 맞춰 늘린다. {식} 은 매 프레임 값으로 바뀐다. 예) "주문 {order + 1}/4", 소수 자리: {timeLeft:.2f}
 - [Transform](/reference/schemas/alice-component-transform-1.md): 월드 공간에서의 위치·회전·크기. 모든 액터가 암묵적으로 하나 가진다
 - [Effect](/reference/schemas/alice-effect-1.md): 파티클 이펙트. 에미터를 겹쳐 하나의 연출을 만든다
 - [Input Map](/reference/schemas/alice-input-1.md): 물리 입력을 이름 있는 행동으로 바꾼다. 행동 문서는 키가 아니라 이름을 참조하므로 PC·패드·터치를 같은 콘텐츠로 지원할 수 있다
+- [Local Assets](/reference/schemas/alice-local-assets-1.md): 게임 문서의 논리 애셋 이름을 이 PC 의 파일로 바꾼다. 파일이 있으면 그것을, 없으면 게임 폴더 Assets/ 의 공개 대체물을 쓴다. Games/LocalAssets.yaml 로 두며 저장소에 올리지 않는다
 - [Material](/reference/schemas/alice-material-1.md): 표면이 빛에 어떻게 반응하는지. 셰이더 코드를 쓰지 않고 값으로 기술한다
 - [Physics Material](/reference/schemas/alice-physics-1.md): 표면의 마찰과 반발. 얼음·고무·금속의 차이가 여기서 온다
 - [Project](/reference/schemas/alice-project-1.md): 프로젝트 전체 설정. 엔진이 가장 먼저 읽는 문서다
@@ -89,6 +93,7 @@ HTML 을 파싱할 필요가 없다.
 - [transform.setScale](/reference/verbs/transform.setScale.md): 크기를 설정한다
 - [transform.translate](/reference/verbs/transform.translate.md): 현재 위치에서 상대적으로 움직인다
 - [var.add](/reference/verbs/var.add.md): 숫자 변수에 값을 더한다
+- [var.compute](/reference/verbs/var.compute.md): 식의 값을 변수에 넣는다
 - [var.set](/reference/verbs/var.set.md): 행동의 지역 변수 값을 바꾼다
 - [vfx.spawn](/reference/verbs/vfx.spawn.md): effect 문서를 한 번 재생한다
 - [vfx.stop](/reference/verbs/vfx.stop.md): 재생 중인 이펙트를 멈춘다
@@ -1988,7 +1993,11 @@ alice engine trace --frames=60 -o f.json  # Perfetto 로 열 트레이스
 
 # 현재 실행 상태와 개발 순서
 
-> 기준: 2026-09-16 · Runtime ECS + 대화형 Windows 에디터 · 엔진 버전 0.1.0
+> 기준: 2026-12-14 · 첫 플레이 가능한 게임(PUDDING BRAKE!) + Play 규칙 런타임 + D3D11 플레이어 · 엔진 버전 0.1.0
+
+**플레이할 수 있는 게임이 생겼습니다.** `Games/PuddingBrake/Play.bat` 을 더블클릭하십시오.
+게임 로직은 전부 YAML 문서(`Alice.Play` 규칙 런타임)이고, 화면은 Windows 의 D3D11 로 그립니다.
+[Games/README.md](https://github.com/Chang-Jin-Lee/AliceEngine-Singularity/blob/main/Games/README.md) 를 보십시오.
 
 **Windows 에디터와 `alice` 콘텐츠 도구를 실행할 수 있습니다.** 에디터에서 씬의 액터를
 선택하고 속성을 수정·검증·저장할 수 있습니다. CubePlayground에서 입력과 Transform을 Play/Stop으로 확인합니다.
@@ -2010,6 +2019,9 @@ alice engine trace --frames=60 -o f.json  # Perfetto 로 열 트레이스
 | 그래픽 추상화 | RHI 인터페이스와 검증용 Null 백엔드 | `alice doctor --json` |
 | Runtime ECS | World·컴포넌트 등록·연속 저장·질의·지연 파괴·읽기 가드 구현 | `Engine/Runtime/ECS/`, `Alice.Tests`, [아키텍처](/guide/architecture/#runtime-contract) |
 | Runtime 후속 계약 | 렌더 패킷·규칙 실행 공개 헤더와 컴파일 검사 | `Engine/Runtime/RenderExtraction.h`, `Rules.h` |
+| 게임 실행 | YAML 규칙 런타임, D3D11 플레이어(한글 HUD·합성음·패드), 화면 없는 리플레이 판정 | `Games/PuddingBrake/Play.bat`, `alice play Games/PuddingBrake --check` |
+| 자동 화면 QA | 창 없이 리플레이 장면을 PNG 로 (SSH·CI 세션도 가능) | `AlicePlayer <게임> --replay=... --shot=a.png` |
+| 허브↔노트북 작업 | w1 에서 받아 빌드·검증·스크린샷, 비어 있는 Qwen 에 리뷰 요청 | `python Tools/Forge/forge.py status` |
 | 위키 | 정적 사이트, 문서 원문, JSON 레퍼런스, AI용 문서 목록 | `Wiki/`에서 `npm run build` 후 `npm start` |
 
 **동사가 목록에 있다는 것은 문법과 인자를 검증한다는 뜻입니다.** 예를 들어
@@ -2514,6 +2526,7 @@ device->CreateBuffer(...); ... device->Destroy(handle);
 | `math.abs` | 함수(1~1) | `float` | 절댓값 |
 | `math.ceil` | 함수(1~1) | `int` | 올림 |
 | `math.clamp` | 함수(3~3) | `float` | 값을 [최소, 최대] 안으로 자른다 |
+| `math.clamp01` | 함수(1~1) | `float` | 값을 [0, 1] 안으로 자른다 |
 | `math.cos` | 함수(1~1) | `float` | 코사인(라디안) |
 | `math.floor` | 함수(1~1) | `int` | 내림 |
 | `math.lerp` | 함수(3~3) | `float` | 선형 보간 |
@@ -2522,6 +2535,8 @@ device->CreateBuffer(...); ... device->Destroy(handle);
 | `math.pi` | 값 | `float` | 원주율 |
 | `math.random` | 함수(0~2) | `float` | 난수. 인자 없으면 0..1, 둘이면 그 범위. **비결정적이라 리플레이가 어긋난다** |
 | `math.round` | 함수(1~1) | `int` | 반올림 |
+| `math.select` | 함수(3~3) | `any` | 조건이 참이면 둘째, 아니면 셋째 값 |
+| `math.sign` | 함수(1~1) | `float` | 부호(-1, 0, 1) |
 | `math.sin` | 함수(1~1) | `float` | 사인(라디안) |
 | `math.sqrt` | 함수(1~1) | `float` | 제곱근 |
 | `physics.grounded` | 값 | `bool` | 이 액터가 바닥에 닿아 있는지 |
@@ -2533,6 +2548,8 @@ device->CreateBuffer(...); ... device->Destroy(handle);
 | `self.hasTag` | 함수(1~1) | `bool` | 이 액터가 해당 태그를 가졌는지 |
 | `self.name` | 값 | `string` | 이 액터의 이름 |
 | `self.position` | 값 | `vec3` | 이 액터의 월드 위치 |
+| `table.count` | 함수(1~1) | `int` | 표의 행 수 |
+| `table.get` | 함수(3~3) | `any` | behavior tables 의 값. table.get("표", 행(0부터), "열") |
 | `time.delta` | 값 | `float` | 이전 프레임과의 간격(초) |
 | `time.frame` | 값 | `int` | 프레임 번호 |
 | `time.now` | 값 | `float` | 게임 시작으로부터의 초 |
@@ -2613,7 +2630,9 @@ alice new animation MyThing
 | `schema` | `string` | ✓ |  | 항상 alice/behavior/1 |
 | `name` | `string` | ✓ |  | 사람이 읽는 이름. 문서 안에서 참조 대상이 된다 |
 | `rules` | `[object]` | ✓ |  | 규칙 목록 |
-| `variables` | `object` |  |  | 이 행동이 쓰는 지역 변수와 초깃값 |
+| `variables` | `object` |  |  | 상태 변수와 초깃값(수·참거짓·문자열). 게임을 실행하면 씬의 모든 behavior 가 공유한다 |
+| `derive` | `object` |  |  | 매 틱 다시 계산하는 값. 이름: 식. 변수·입력·시간·다른 derive 를 읽는다. 의존 순서는 엔진이 정한다. 상태를 바꾸지 않으므로 규칙 순서와 무관하다 |
+| `tables` | `object` |  |  | 고정 데이터 표. 이름: [행, ...]. 식에서 table.get("표", 행, "열") 로 읽는다 |
 
 ## 예시
 
@@ -2700,6 +2719,58 @@ alice new audioSource MyThing
 
 
 
+<!-- /reference/schemas/alice-component-bind-1.md -->
+
+# Bind
+
+> `schema: alice/component/bind/1`
+
+게임 상태를 화면에 잇는다. 각 칸은 수 또는 식이고 매 프레임 평가된다. 식은 씬의 모든 behavior 변수와 derive 값을 읽을 수 있다. 상태를 바꾸지는 않는다
+
+## 필드
+
+| 필드 | 타입 | 필수 | 기본값 | 설명 |
+|---|---|:---:|---|---|
+| `position` | `[number | string x3]` |  |  | 위치 [x, y, z] |
+| `rotation` | `[number | string x3]` |  |  | 오일러 각(도) |
+| `scale` | `[number | string x3]` |  |  | 배율 |
+| `target` | `[number | string x3]` |  |  | 카메라가 바라볼 점. camera 컴포넌트가 있을 때만 |
+| `visible` | `string` |  |  | 보일지. 예) state == "drive" |
+| `color` | `string` |  |  | 색 문자열을 내는 식. 예) math.select(danger, "#ff4040", "#ffffff") |
+
+## 예시
+
+```json
+{
+  "position": [
+    "x",
+    0,
+    0
+  ]
+}
+```
+
+## 흔한 실수
+
+**위치는 항상 세 칸이다. 바꾸지 않는 칸은 숫자로 둔다**
+
+```yaml
+# 이렇게 쓰면 안 된다
+position: x
+
+# 이렇게 쓴다
+position: ["x", 0, 0]
+```
+
+## 확인
+
+```bash
+alice schema show alice/component/bind/1
+alice new bind MyThing
+```
+
+
+
 <!-- /reference/schemas/alice-component-camera-1.md -->
 
 # Camera
@@ -2719,6 +2790,7 @@ alice new audioSource MyThing
 | `farClip` | `number` |  | `1000` | 원평면 거리(미터) |
 | `priority` | `integer` |  | `0` | 여러 카메라 중 우선순위. 큰 쪽이 이긴다 |
 | `clearColor` | `string | [number x4] | [number x3]` |  |  | 색상. "#rrggbb" 문자열 또는 [r, g, b, a] 배열(0..1) |
+| `target` | `[number x3]` |  |  | 바라볼 점. 있으면 transform.rotation 대신 이 점을 본다 |
 
 ## 흔한 실수
 
@@ -2900,6 +2972,30 @@ alice new particles MyThing
 
 
 
+<!-- /reference/schemas/alice-component-primitive-1.md -->
+
+# Primitive
+
+> `schema: alice/component/primitive/1`
+
+엔진이 코드로 만드는 기본 도형을 그린다. 크기는 transform.scale 로 정한다 (단위 도형 = 1m)
+
+## 필드
+
+| 필드 | 타입 | 필수 | 기본값 | 설명 |
+|---|---|:---:|---|---|
+| `shape` | `cube | sphere | cylinder | plane | cone` | ✓ |  | 도형 종류 |
+| `color` | `string | [number x4] | [number x3]` |  | `"#ffffff"` | 색상. "#rrggbb" 문자열 또는 [r, g, b, a] 배열(0..1) |
+
+## 확인
+
+```bash
+alice schema show alice/component/primitive/1
+alice new primitive MyThing
+```
+
+
+
 <!-- /reference/schemas/alice-component-rigidbody-1.md -->
 
 # Rigidbody
@@ -2938,6 +3034,34 @@ kinematic: true
 ```bash
 alice schema show alice/component/rigidbody/1
 alice new rigidbody MyThing
+```
+
+
+
+<!-- /reference/schemas/alice-component-text-1.md -->
+
+# Text
+
+> `schema: alice/component/text/1`
+
+화면 글자(HUD). 1920×1080 가상 화면 기준으로 배치하고 창 크기에 맞춰 늘린다. {식} 은 매 프레임 값으로 바뀐다. 예) "주문 {order + 1}/4", 소수 자리: {timeLeft:.2f}
+
+## 필드
+
+| 필드 | 타입 | 필수 | 기본값 | 설명 |
+|---|---|:---:|---|---|
+| `text` | `string` | ✓ |  | 표시할 글. {식} / {식:.2f} / {식:d} 를 넣을 수 있다 |
+| `anchor` | `topLeft | top | topRight | left | center | right | bottomLeft | bottom | bottomRight` |  | `"topLeft"` | 기준 위치 |
+| `offset` | `[number x2]` |  |  | 기준 위치에서 떨어진 픽셀 [x, y] (y 는 아래가 +) |
+| `size` | `number` |  | `40` | 글자 높이(px) |
+| `align` | `left | center | right` |  | `"left"` | 가로 정렬 |
+| `color` | `string | [number x4] | [number x3]` |  | `"#ffffff"` | 색상. "#rrggbb" 문자열 또는 [r, g, b, a] 배열(0..1) |
+
+## 확인
+
+```bash
+alice schema show alice/component/text/1
+alice new text MyThing
 ```
 
 
@@ -3032,6 +3156,31 @@ alice new input MyThing
 
 
 
+<!-- /reference/schemas/alice-local-assets-1.md -->
+
+# Local Assets
+
+> `schema: alice/local-assets/1`
+
+게임 문서의 논리 애셋 이름을 이 PC 의 파일로 바꾼다. 파일이 있으면 그것을, 없으면 게임 폴더 Assets/ 의 공개 대체물을 쓴다. Games/LocalAssets.yaml 로 두며 저장소에 올리지 않는다
+
+## 필드
+
+| 필드 | 타입 | 필수 | 기본값 | 설명 |
+|---|---|:---:|---|---|
+| `schema` | `string` | ✓ |  | 항상 alice/local-assets/1 |
+| `roots` | `object` |  |  | 경로 앞부분의 별명. 예) { art: D:/Perforce_Art } → "{art}/..." |
+| `assets` | `object` | ✓ |  | 논리 이름: 이 PC 의 파일 경로 |
+
+## 확인
+
+```bash
+alice schema show alice/local-assets/1
+alice new local-assets MyThing
+```
+
+
+
 <!-- /reference/schemas/alice-material-1.md -->
 
 # Material
@@ -3122,6 +3271,7 @@ alice new physics MyThing
 | `startScene` | `string` | ✓ |  | 실행 시 처음 여는 씬 |
 | `contentRoot` | `string` |  | `"Content"` | 콘텐츠 문서들의 루트 디렉터리 |
 | `renderer` | `object` |  |  | 렌더링 설정 |
+| `simulation` | `object` |  |  | 게임 실행 설정 |
 | `budgets` | `object` |  |  | 프로파일러 존별 프레임 예산(밀리초). 넘으면 구조화 로그가 나간다. 예) { Frame: 16.6, Render: 8.0, Physics: 2.0 } |
 | `logging` | `object` |  |  | 로깅 설정 |
 | `platforms` | `[windows | macos | linux | ios | android | console]` |  |  | 빌드 대상 플랫폼 |
@@ -3752,6 +3902,26 @@ do:
 | `amount` | `number` | ✓ |  | 더할 값. 음수면 뺀다 |
 | `min` | `number` |  |  | 결과의 하한 |
 | `max` | `number` |  |  | 결과의 상한 |
+
+
+
+
+<!-- /reference/verbs/var.compute.md -->
+
+# `var.compute`
+
+식의 값을 변수에 넣는다
+
+식은 규칙의 when 과 같은 순간(틱 시작 스냅샷 + derive)에 평가되고, 적용은 그 뒤에 한다. 그래서 x 와 v 를 같은 틱에 갱신해도 서로의 새 값을 보지 않는다
+
+분류: `flow` · 비용: `trivial`
+
+## 인자
+
+| 인자 | 타입 | 필수 | 기본값 | 설명 |
+|---|---|:---:|---|---|
+| `name` | `string` | ✓ |  | 변수 이름 |
+| `expr` | `string` | ✓ |  | 새 값을 내는 식. 같은 틱의 다른 규칙과 같은 스냅샷을 읽는다 |
 
 
 

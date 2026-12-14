@@ -1,6 +1,6 @@
 ---
 title: physics.force
-description: 매 프레임 지속되는 힘을 가한다
+description: "매 프레임 지속되는 힘을 가한다"
 verbId: physics.force
 generated: true
 ---

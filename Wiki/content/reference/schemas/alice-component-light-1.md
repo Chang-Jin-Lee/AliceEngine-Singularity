@@ -1,6 +1,6 @@
 ---
 title: Light
-description: 장면을 밝힌다
+description: "장면을 밝힌다"
 schemaId: alice/component/light/1
 generated: true
 ---

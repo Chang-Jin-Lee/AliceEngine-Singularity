@@ -1,6 +1,6 @@
 ---
 title: physics.setVelocity
-description: 속도를 직접 지정한다
+description: "속도를 직접 지정한다"
 verbId: physics.setVelocity
 generated: true
 ---

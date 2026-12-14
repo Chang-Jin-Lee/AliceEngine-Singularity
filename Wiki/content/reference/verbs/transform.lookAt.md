@@ -1,6 +1,6 @@
 ---
 title: transform.lookAt
-description: 대상을 바라보게 회전시킨다
+description: "대상을 바라보게 회전시킨다"
 verbId: transform.lookAt
 generated: true
 ---

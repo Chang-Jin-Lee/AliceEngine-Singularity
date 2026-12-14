@@ -1,6 +1,6 @@
 ---
 title: physics.impulse
-description: 강체에 순간적인 충격을 준다
+description: "강체에 순간적인 충격을 준다"
 verbId: physics.impulse
 generated: true
 ---

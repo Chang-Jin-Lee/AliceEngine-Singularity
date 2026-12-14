@@ -1,6 +1,6 @@
 ---
 title: transform.rotate
-description: 현재 회전에서 상대적으로 돌린다
+description: "현재 회전에서 상대적으로 돌린다"
 verbId: transform.rotate
 generated: true
 ---

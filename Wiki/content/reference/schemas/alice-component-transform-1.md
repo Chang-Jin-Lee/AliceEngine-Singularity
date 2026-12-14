@@ -1,6 +1,6 @@
 ---
 title: Transform
-description: 월드 공간에서의 위치·회전·크기. 모든 액터가 암묵적으로 하나 가진다
+description: "월드 공간에서의 위치·회전·크기. 모든 액터가 암묵적으로 하나 가진다"
 schemaId: alice/component/transform/1
 generated: true
 ---

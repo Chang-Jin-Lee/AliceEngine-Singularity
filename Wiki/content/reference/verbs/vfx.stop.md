@@ -1,6 +1,6 @@
 ---
 title: vfx.stop
-description: 재생 중인 이펙트를 멈춘다
+description: "재생 중인 이펙트를 멈춘다"
 verbId: vfx.stop
 generated: true
 ---

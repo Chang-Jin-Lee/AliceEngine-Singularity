@@ -1,6 +1,6 @@
 ---
 title: Sound
-description: 소리 하나의 정의. 변주와 랜덤화를 값으로 기술해 반복감을 없앤다
+description: "소리 하나의 정의. 변주와 랜덤화를 값으로 기술해 반복감을 없앤다"
 schemaId: alice/sound/1
 generated: true
 ---

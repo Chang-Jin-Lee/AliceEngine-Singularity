@@ -1,6 +1,6 @@
 ---
 title: transform.setRotation
-description: 회전을 설정한다
+description: "회전을 설정한다"
 verbId: transform.setRotation
 generated: true
 ---

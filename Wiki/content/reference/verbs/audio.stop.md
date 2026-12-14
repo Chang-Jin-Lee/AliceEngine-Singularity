@@ -1,6 +1,6 @@
 ---
 title: audio.stop
-description: 재생 중인 소리를 멈춘다
+description: "재생 중인 소리를 멈춘다"
 verbId: audio.stop
 generated: true
 ---

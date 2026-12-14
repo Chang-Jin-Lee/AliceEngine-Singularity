@@ -1,6 +1,6 @@
 ---
 title: camera.shake
-description: 카메라를 흔든다
+description: "카메라를 흔든다"
 verbId: camera.shake
 generated: true
 ---

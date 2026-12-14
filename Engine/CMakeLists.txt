@@ -84,6 +84,35 @@ alice_module(Alice.Verbs
         Verbs/CoreVerbs.cpp
 )
 
+# ── Play ────────────────────────────────────────────────────────────────────
+# 게임 폴더를 읽어 규칙으로 굴리는 실행기. 그래픽 API 를 모른다 — 프레임 데이터만 낸다.
+# 그래서 헤드리스(리플레이 테스트, CI)와 창 플레이어가 같은 코드로 판정한다.
+alice_module(Alice.Play
+    FOLDER "Engine"
+    DEPS Alice.Verbs
+    SOURCES
+        Foundation/Math.h
+        Play/Eval.h
+        Play/Eval.cpp
+        Play/Game.h
+        Play/Game.cpp
+)
+
+# ── Audio / Render (플레이어용) ─────────────────────────────────────────────
+# Windows 가 주는 API 만 쓴다: WinMM(소리), D3D11·DXGI·D3DCompiler(그림), GDI(글자), WIC(PNG).
+if(WIN32)
+    alice_module(Alice.Audio
+        FOLDER "Engine"
+        DEPS Alice.Doc winmm
+        SOURCES Audio/SynthAudio.h Audio/SynthAudio.cpp
+    )
+    alice_module(Alice.Render
+        FOLDER "Engine"
+        DEPS Alice.Play d3d11 dxgi d3dcompiler gdi32 windowscodecs ole32
+        SOURCES Render/Renderer.h Render/Renderer.cpp
+    )
+endif()
+
 # ── RHI ─────────────────────────────────────────────────────────────────────
 # 백엔드 중립 그래픽 인터페이스.
 add_subdirectory(RHI)

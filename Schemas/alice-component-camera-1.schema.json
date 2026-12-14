@@ -62,6 +62,15 @@
         }
       ],
       "description": "색상. \"#rrggbb\" 문자열 또는 [r, g, b, a] 배열(0..1)"
+    },
+    "target": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "바라볼 점. 있으면 transform.rotation 대신 이 점을 본다"
     }
   },
   "additionalProperties": false,

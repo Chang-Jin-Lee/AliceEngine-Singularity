@@ -1,0 +1,410 @@
+# A1 점심시간 — 화면 구성.
+# 상태는 전부 behaviors/course.behavior.yaml 에 있고, 여기서는 bind 로 화면에 잇기만 한다.
+# 좌표: 카트는 +X 로 달린다. 손님과 접시 칸은 +Z(화면 안쪽)에 선다. 1 단위 = 1m.
+schema: alice/scene/1
+name: A1Lunch
+environment: { ambientColor: "#6a6f86", ambientIntensity: 1.0 }
+actors:
+  - name: Director
+    behaviors:
+      - behaviors/course.behavior.yaml
+  - name: Sun
+    transform: { rotation: [55, -35, 0] }
+    components:
+      light: { type: directional, color: "#fff2dc", intensity: 1.15 }
+  - name: Camera
+    components:
+      camera:
+        fieldOfView: 42
+        nearClip: 0.1
+        farClip: 200
+        priority: 10
+        clearColor: "#f6d9c8"
+      bind:
+        position:
+          - x + 1.6
+          - 2.7
+          - -5.6
+        target:
+          - x + 1.9
+          - 0.55
+          - 0.4
+  # ── 바닥과 레일 ──
+  - name: Floor
+    transform: { position: [6, -0.02, 0.6], scale: [40, 1, 7] }
+    components:
+      primitive: { shape: plane, color: "#f3eadf" }
+  - name: Tiles
+    transform: { position: [6, -0.01, 0], scale: [40, 1, 1.3] }
+    components:
+      primitive: { shape: plane, color: "#e7d6c3" }
+  - name: RailNear
+    transform: { position: [6, 0.02, -0.42], scale: [40, 0.04, 0.05] }
+    components:
+      primitive: { shape: cube, color: "#b9a48e" }
+  - name: RailFar
+    transform: { position: [6, 0.02, 0.42], scale: [40, 0.04, 0.05] }
+    components:
+      primitive: { shape: cube, color: "#b9a48e" }
+  - name: Counter
+    transform: { position: [6, 0.45, 2.4], scale: [40, 0.9, 0.8] }
+    components:
+      primitive: { shape: cube, color: "#c98b6b" }
+  # ── 접시 칸(정차 구역) ──
+  - name: Zone
+    transform: { position: [0, 0.006, 0], scale: [1, 0.012, 1.0] }
+    components:
+      primitive: { shape: cube, color: "#9fd6a4" }
+      bind:
+        position:
+          - zoneCenter
+          - 0.006
+          - 0
+        scale:
+          - zoneMax - zoneMin
+          - 0.012
+          - 1.0
+        color: math.select(predictInZone and state == "drive", "#ffd75e", "#9fd6a4")
+  - name: ZoneEdgeL
+    components:
+      primitive: { shape: cube, color: "#4f9a5b" }
+      bind:
+        position:
+          - zoneMin
+          - 0.015
+          - 0
+        scale: [0.03, 0.03, 1.05]
+  - name: ZoneEdgeR
+    components:
+      primitive: { shape: cube, color: "#4f9a5b" }
+      bind:
+        position:
+          - zoneMax
+          - 0.015
+          - 0
+        scale: [0.03, 0.03, 1.05]
+  # ── 턱과 제동 예고선 ──
+  - name: Bump1
+    components:
+      primitive: { shape: cube, color: "#7a6a5a" }
+      bind:
+        position:
+          - bump1
+          - 0.04
+          - 0
+        scale: [0.16, 0.08, 1.0]
+        visible: bump1 < 100
+  - name: Bump2
+    components:
+      primitive: { shape: cube, color: "#7a6a5a" }
+      bind:
+        position:
+          - bump2
+          - 0.04
+          - 0
+        scale: [0.16, 0.08, 1.0]
+        visible: bump2 < 100
+  - name: Warn1
+    components:
+      primitive: { shape: cube, color: "#f0a35e" }
+      bind:
+        position:
+          - (table.get("orders", order, "warnMin") + table.get("orders", order, "warnMax")) / 2
+          - 0.004
+          - 0
+        scale:
+          - table.get("orders", order, "warnMax") - table.get("orders", order, "warnMin")
+          - 0.008
+          - 0.9
+        visible: table.get("orders", order, "warnMin") < 100
+  - name: Warn2
+    components:
+      primitive: { shape: cube, color: "#f0a35e" }
+      bind:
+        position:
+          - (table.get("orders", order, "warn2Min") + table.get("orders", order, "warn2Max")) / 2
+          - 0.004
+          - 0
+        scale:
+          - table.get("orders", order, "warn2Max") - table.get("orders", order, "warn2Min")
+          - 0.008
+          - 0.9
+        visible: table.get("orders", order, "warn2Min") < 100
+  # ── 정차 예상점: 지금 떼면 멈출 곳 ──
+  - name: PredictLine
+    components:
+      primitive: { shape: cube, color: "#5a5a6e" }
+      bind:
+        position:
+          - (x + predict) / 2
+          - 0.012
+          - 0
+        scale:
+          - math.max(0.001, predict - x)
+          - 0.006
+          - 0.05
+        visible: state == "drive" and v > 0.05
+  - name: PredictMark
+    components:
+      primitive: { shape: cylinder, color: "#5a5a6e" }
+      bind:
+        position:
+          - predict
+          - 0.02
+          - 0
+        scale: [0.24, 0.02, 0.24]
+        color: math.select(predictInZone, "#ffb81c", "#5a5a6e")
+        visible: state == "drive"
+  # ── 카트 ──
+  - name: Cart
+    components:
+      bind:
+        position:
+          - x
+          - 0
+          - 0
+    children:
+      - name: CartBase
+        transform: { position: [0, 0.28, 0], scale: [1.1, 0.12, 0.75] }
+        components:
+          primitive: { shape: cube, color: "#e86a5c" }
+      - name: CartHandle
+        transform: { position: [-0.58, 0.62, 0], scale: [0.06, 0.7, 0.06] }
+        components:
+          primitive: { shape: cube, color: "#5d5d6b" }
+      - name: WheelFL
+        transform:
+          position: [0.4, 0.12, -0.33]
+          rotation: [90, 0, 0]
+          scale: [0.22, 0.06, 0.22]
+        components:
+          primitive: { shape: cylinder, color: "#3b3b46" }
+      - name: WheelFR
+        transform:
+          position: [0.4, 0.12, 0.33]
+          rotation: [90, 0, 0]
+          scale: [0.22, 0.06, 0.22]
+        components:
+          primitive: { shape: cylinder, color: "#3b3b46" }
+      - name: WheelBL
+        transform:
+          position: [-0.4, 0.12, -0.33]
+          rotation: [90, 0, 0]
+          scale: [0.22, 0.06, 0.22]
+        components:
+          primitive: { shape: cylinder, color: "#3b3b46" }
+      - name: WheelBR
+        transform:
+          position: [-0.4, 0.12, 0.33]
+          rotation: [90, 0, 0]
+          scale: [0.22, 0.06, 0.22]
+        components:
+          primitive: { shape: cylinder, color: "#3b3b46" }
+      - name: Plate
+        transform: { position: [0, 0.36, 0], scale: [0.95, 0.04, 0.95] }
+        components:
+          primitive: { shape: cylinder, color: "#fbfbfb" }
+          bind:
+            color: math.select(danger and math.floor(time.now * 8) % 2 == 0, "#ff6b5b", "#fbfbfb")
+      # 푸딩: q 만큼 미끄러지고 기울고 늘어난다. 쏟아지면 굴러 떨어진다.
+      - name: Pudding
+        components:
+          bind:
+            position:
+              - q * 0.32 + math.select(state == "fail" and failReason == "spill", math.sign(q) * math.min(stateTime * 2.5, 1.2), 0)
+              - 0.38 - math.select(state == "fail" and failReason == "spill", math.min(stateTime * stateTime * 6, 0.37), 0)
+              - 0
+            rotation:
+              - 0
+              - 0
+              - "-q * 22 - u * 3 + math.select(state == \"fail\" and failReason == \"spill\", -math.sign(q) * math.min(stateTime * 200, 85), 0)"
+            scale:
+              - 1 + math.abs(q) * 0.12
+              - 1 - math.abs(q) * 0.14
+              - 1
+        children:
+          - name: PuddingBody
+            transform: { position: [0, 0.24, 0], scale: [0.6, 0.48, 0.6] }
+            components:
+              primitive: { shape: cylinder, color: "#ffd65c" }
+          - name: PuddingTop
+            transform: { position: [0, 0.5, 0], scale: [0.5, 0.06, 0.5] }
+            components:
+              primitive: { shape: cylinder, color: "#8a4a1c" }
+          - name: Caramel
+            transform: { position: [0, 0.42, 0], scale: [0.54, 0.12, 0.54] }
+            components:
+              primitive: { shape: cylinder, color: "#b8661f" }
+              bind:
+                scale:
+                  - 0.54 + math.abs(q) * 0.05
+                  - 0.12 + math.abs(q) * 0.18
+                  - "0.54"
+                position:
+                  - 0
+                  - 0.42 - math.abs(q) * 0.06
+                  - 0
+  # ── 손님 (프리미티브. LocalAssets 가 있으면 다음 단계에서 캐릭터 메시로 바뀐다) ──
+  - name: Guest
+    components:
+      bind:
+        position:
+          - zoneCenter
+          - 0
+          - 1.35
+    children:
+      - name: GuestBody
+        transform: { position: [0, 0.55, 0], scale: [0.5, 1.1, 0.4] }
+        components:
+          primitive: { shape: cylinder, color: "#7fb3e6" }
+          bind:
+            color: math.select(order % 2 == 0, "#7fb3e6", "#c99ae0")
+      - name: GuestHead
+        transform: { position: [0, 1.38, 0], scale: [0.42, 0.42, 0.42] }
+        components:
+          primitive: { shape: sphere, color: "#ffe0c8" }
+      - name: GuestSpoon
+        components:
+          primitive: { shape: cube, color: "#c9c9d6" }
+          bind:
+            position:
+              - -0.32
+              - math.select(state == "stamp" or still > 0, 1.05, 0.75)
+              - -0.25
+            rotation:
+              - 0
+              - 0
+              - math.select(state == "stamp" or still > 0, -60, -10)
+            scale: [0.06, 0.45, 0.06]
+      - name: StampMark
+        components:
+          primitive: { shape: cylinder, color: "#e0314b" }
+          bind:
+            position:
+              - 0
+              - 1.95 + math.max(0, 0.3 - stateTime)
+              - -0.1
+            rotation: [90, 0, 0]
+            scale: [0.5, 0.05, 0.5]
+            visible: state == "stamp"
+  # ── HUD ──
+  - name: HudOrder
+    components:
+      text:
+        text: 주문 {order + 1} / 4
+        anchor: topLeft
+        offset: [48, 40]
+        size: 46
+        color: "#3a2f3a"
+  - name: HudTime
+    components:
+      text:
+        text: 남은 시간 {timeLeft:.2f}
+        anchor: top
+        offset: [0, 40]
+        size: 46
+        align: center
+        color: "#3a2f3a"
+      bind:
+        color: math.select(timeLeft < 1.5 and state == "drive", "#d8323c", "#3a2f3a")
+  - name: HudStamps
+    components:
+      text:
+        text: 도장 {stamps}  ·  점수 {score}
+        anchor: topRight
+        offset: [-48, 40]
+        size: 46
+        align: right
+        color: "#3a2f3a"
+  - name: HintStart
+    components:
+      text:
+        text: Space 를 누르면 출발 — 떼면 제동
+        anchor: center
+        offset: [0, 210]
+        size: 54
+        align: center
+        color: "#2b2b3a"
+      bind: { visible: state == "ready" }
+  - name: HintRelease
+    components:
+      text:
+        text: 지금 떼기!
+        anchor: center
+        offset: [0, -230]
+        size: 84
+        align: center
+        color: "#e2702b"
+      bind:
+        visible: state == "drive" and predictInZone and input.held("Drive")
+  - name: HintAgain
+    components:
+      text:
+        text: 다시 누르기
+        anchor: center
+        offset: [0, -230]
+        size: 64
+        align: center
+        color: "#4a6fd8"
+      bind:
+        visible: state == "drive" and not input.held("Drive") and v == 0 and x < zoneMin
+  - name: HintStamp
+    components:
+      text:
+        text: +{lastGain}
+        anchor: center
+        offset: [0, -260]
+        size: 96
+        align: center
+        color: "#e0314b"
+      bind: { visible: state == "stamp" }
+  - name: HintFail
+    components:
+      text:
+        text: "{failText}"
+        anchor: center
+        offset: [0, -240]
+        size: 84
+        align: center
+        color: "#d8323c"
+      bind: { visible: state == "fail" }
+  - name: ResultTitle
+    components:
+      text:
+        text: "{resultTitle}"
+        anchor: center
+        offset: [0, -120]
+        size: 92
+        align: center
+        color: "#2b2b3a"
+      bind: { visible: state == "result" }
+  - name: ResultDetail
+    components:
+      text:
+        text: 도장 {stamps} / 4   ·   점수 {score}   ·   활성 시간 {activeTime:.2f}초
+        anchor: center
+        offset: [0, 10]
+        size: 48
+        align: center
+        color: "#3a2f3a"
+      bind: { visible: state == "result" }
+  - name: ResultRetry
+    components:
+      text:
+        text: R / Enter — 다시 하기
+        anchor: center
+        offset: [0, 110]
+        size: 46
+        align: center
+        color: "#4a6fd8"
+      bind: { visible: state == "result" }
+  - name: PausedText
+    components:
+      text:
+        text: 일시정지 — Esc 로 계속
+        anchor: center
+        offset: [0, 0]
+        size: 72
+        align: center
+        color: "#2b2b3a"
+      bind: { visible: paused }

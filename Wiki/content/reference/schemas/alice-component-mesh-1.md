@@ -1,6 +1,6 @@
 ---
 title: Mesh
-description: 정적/스키닝 메시를 그린다
+description: "정적/스키닝 메시를 그린다"
 schemaId: alice/component/mesh/1
 generated: true
 ---

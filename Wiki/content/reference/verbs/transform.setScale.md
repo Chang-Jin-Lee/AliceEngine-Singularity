@@ -1,6 +1,6 @@
 ---
 title: transform.setScale
-description: 크기를 설정한다
+description: "크기를 설정한다"
 verbId: transform.setScale
 generated: true
 ---

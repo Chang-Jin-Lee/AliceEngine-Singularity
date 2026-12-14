@@ -1,6 +1,6 @@
 ---
 title: Material
-description: 표면이 빛에 어떻게 반응하는지. 셰이더 코드를 쓰지 않고 값으로 기술한다
+description: "표면이 빛에 어떻게 반응하는지. 셰이더 코드를 쓰지 않고 값으로 기술한다"
 schemaId: alice/material/1
 generated: true
 ---

@@ -1,6 +1,6 @@
 ---
 title: Actor
-description: 장면에 놓이는 개체 하나. 트랜스폼과 컴포넌트, 그리고 행동으로 이루어진다
+description: "장면에 놓이는 개체 하나. 트랜스폼과 컴포넌트, 그리고 행동으로 이루어진다"
 schemaId: alice/actor/1
 generated: true
 ---

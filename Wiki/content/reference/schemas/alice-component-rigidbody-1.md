@@ -1,6 +1,6 @@
 ---
 title: Rigidbody
-description: 물리 시뮬레이션에 참여한다. Collider 가 함께 있어야 의미가 있다
+description: "물리 시뮬레이션에 참여한다. Collider 가 함께 있어야 의미가 있다"
 schemaId: alice/component/rigidbody/1
 generated: true
 ---

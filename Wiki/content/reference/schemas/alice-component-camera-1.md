@@ -1,6 +1,6 @@
 ---
 title: Camera
-description: 장면을 촬영한다. priority 가 가장 높은 카메라가 화면을 담당한다
+description: "장면을 촬영한다. priority 가 가장 높은 카메라가 화면을 담당한다"
 schemaId: alice/component/camera/1
 generated: true
 ---
@@ -22,6 +22,7 @@ generated: true
 | `farClip` | `number` |  | `1000` | 원평면 거리(미터) |
 | `priority` | `integer` |  | `0` | 여러 카메라 중 우선순위. 큰 쪽이 이긴다 |
 | `clearColor` | `string | [number x4] | [number x3]` |  |  | 색상. "#rrggbb" 문자열 또는 [r, g, b, a] 배열(0..1) |
+| `target` | `[number x3]` |  |  | 바라볼 점. 있으면 transform.rotation 대신 이 점을 본다 |
 
 ## 흔한 실수
 

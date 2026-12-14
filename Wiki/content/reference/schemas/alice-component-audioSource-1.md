@@ -1,6 +1,6 @@
 ---
 title: Audio Source
-description: 이 액터의 위치에서 소리를 낸다
+description: "이 액터의 위치에서 소리를 낸다"
 schemaId: alice/component/audioSource/1
 generated: true
 ---

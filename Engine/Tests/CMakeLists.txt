@@ -37,6 +37,15 @@ if(TARGET Alice.Verbs)
     list(APPEND ALICE_TEST_DEPS Alice.Verbs)
 endif()
 
+if(TARGET Alice.Play)
+    list(APPEND ALICE_TEST_SOURCES Play_Tests.cpp)
+    list(APPEND ALICE_TEST_DEPS Alice.Play)
+endif()
+if(TARGET Alice.Audio)
+    list(APPEND ALICE_TEST_SOURCES Audio_Tests.cpp)
+    list(APPEND ALICE_TEST_DEPS Alice.Audio)
+endif()
+
 if(TARGET Alice.RHI)
     list(APPEND ALICE_TEST_SOURCES RHI_Tests.cpp)
     list(APPEND ALICE_TEST_DEPS Alice.RHI)
@@ -47,6 +56,9 @@ alice_executable(Alice.Tests
     SOURCES ${ALICE_TEST_SOURCES}
     DEPS    ${ALICE_TEST_DEPS}
 )
+
+# 게임 폴더(Games/)를 읽는 테스트가 저장소 위치를 안다.
+target_compile_definitions(Alice.Tests PRIVATE ALICE_REPO_DIR="${PROJECT_SOURCE_DIR}")
 
 add_test(NAME Alice.Tests COMMAND Alice.Tests)
 

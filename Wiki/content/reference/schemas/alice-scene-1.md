@@ -1,6 +1,6 @@
 ---
 title: Scene
-description: 액터들이 놓인 하나의 세계. 게임은 씬의 연속이다
+description: "액터들이 놓인 하나의 세계. 게임은 씬의 연속이다"
 schemaId: alice/scene/1
 generated: true
 ---

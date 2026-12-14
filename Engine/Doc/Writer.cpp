@@ -83,6 +83,17 @@ std::string ScalarToYaml(const Value& v) {
     return "null";
 }
 
+/// 플로우 컬렉션({ } [ ]) 안의 스칼라. 블록 문맥에서는 그대로 써도 되는 쉼표·괄호가
+/// 여기서는 구분자가 되므로 따옴표로 감싼다. 안 그러면 fmt 결과를 다시 읽지 못한다
+/// (PuddingBrake 의 `color: math.select(a, "#x", "#y")` 가 이걸로 깨졌다).
+std::string FlowScalarToYaml(const Value& v) {
+    if (v.IsString()) {
+        const std::string& s = v.AsString();
+        if (s.find_first_of(",[]{}") != std::string::npos) return YamlQuoteDouble(s);
+    }
+    return ScalarToYaml(v);
+}
+
 class YamlWriter {
 public:
     explicit YamlWriter(const YamlWriteOptions& opt) : m_opt(opt) {}
@@ -260,11 +271,11 @@ private:
                 out += '[';
                 for (usize i = 0; i < e.value.Size(); ++i) {
                     if (i) out += ", ";
-                    out += ScalarToYaml(e.value.At(i));
+                    out += FlowScalarToYaml(e.value.At(i));
                 }
                 out += ']';
             } else {
-                out += ScalarToYaml(e.value);
+                out += FlowScalarToYaml(e.value);
             }
         }
         out += " }";
@@ -275,7 +286,7 @@ private:
         m_out += '[';
         for (usize i = 0; i < seq.Size(); ++i) {
             if (i) m_out += ", ";
-            m_out += ScalarToYaml(seq.At(i));
+            m_out += FlowScalarToYaml(seq.At(i));
         }
         m_out += ']';
     }

@@ -54,6 +54,14 @@ jobs:
           python -c "import json,sys; d=json.load(open('check-results.json')); sys.exit(0 if d['errors']==0 else 1)"
           "$ALICE" fmt Samples --check
 
+      - name: 게임 콘텐츠 검증과 개인 애셋 유출 검사
+        shell: bash
+        run: |
+          ALICE=$(find build -name 'alice*' -type f -perm -u+x | head -1)
+          "$ALICE" check Games
+          "$ALICE" fmt Games --check
+          python Scripts/asset_guard.py
+
       - name: 생성된 JSON Schema 가 최신인지
         shell: bash
         run: |

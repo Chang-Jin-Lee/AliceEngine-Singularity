@@ -1,0 +1,194 @@
+# PUDDING BRAKE! 한 코스(A1 점심시간)의 규칙 전부.
+
+# 원본 사양: MiniGameMatome/PuddingBrake/DESIGN.md 3·4·5장.
+# 읽는 법:
+# variables — 틱 사이에 남는 상태
+# derive    — 이번 틱에 다시 계산하는 값 (순수 계산. 엔진이 의존 순서대로 푼다)
+# rules     — when 이 참인 틱마다 do 를 실행. 모든 when 과 식은 틱 시작 스냅샷을 읽는다
+
+# 상태 흐름: ready(주문 대기) → drive(주행) → stamp(도장 0.45초) → 다음 주문 ready
+# drive → fail(실패 연출) → result,  마지막 도장 → result
+schema: alice/behavior/1
+name: CourseA1
+variables:
+  state: ready  # ready | drive | stamp | fail | result
+  paused: false
+  order: 0  # 0..3
+  x: 0  # 카트 중심 X(m)
+  v: 0  # 속도(m/s)
+  q: 0  # 푸딩 변위(접시 가장자리 = 1)
+  u: 0  # 푸딩 변위 속도(1/s)
+  t: 0  # 이 주문의 활성 시간(초)
+  still: 0  # 구역 안에서 버튼을 뗀 채 속도 0 인 연속 틱
+  stateTime: 0  # 지금 상태에 머문 시간(초) — 도장·실패 연출용
+  stamps: 0
+  score: 0
+  lastGain: 0
+  lastStop: 0
+  failReason: ""
+  activeTime: 0  # 코스 전체 활성 시간
+  centerErrSum: 0
+tables:
+  # 주문 4개. bump 가 없으면 999 (도달하지 않는 위치).
+  orders:
+    - zoneMin: 4.55
+      zoneMax: 5.45
+      limit: 6.0
+      bump1: 999
+      bump2: 999
+      warnMin: 999
+      warnMax: 999
+      warn2Min: 999
+      warn2Max: 999
+    - zoneMin: 8.4
+      zoneMax: 9.0
+      limit: 5.25
+      bump1: 999
+      bump2: 999
+      warnMin: 999
+      warnMax: 999
+      warn2Min: 999
+      warn2Max: 999
+    - zoneMin: 7.4
+      zoneMax: 8.1
+      limit: 6.5
+      bump1: 3.8
+      bump2: 999
+      warnMin: 2.3
+      warnMax: 2.6
+      warn2Min: 999
+      warn2Max: 999
+    - zoneMin: 10.55
+      zoneMax: 11.15
+      limit: 8.0
+      bump1: 3.8
+      bump2: 7.1
+      warnMin: 2.3
+      warnMax: 2.6
+      warn2Min: 5.85
+      warn2Max: 6.2
+derive:
+  dt: time.delta
+  held: input.held("Drive")
+  # 주행 판정이 도는 틱. 대기 중 새로 누른 그 틱부터 시작한다(입력 표의 '누르기 N' 이 N 스텝이 되도록).
+  active: not paused and (state == "drive" or (state == "ready" and input.pressed("Drive")))
+  zoneMin: table.get("orders", order, "zoneMin")
+  zoneMax: table.get("orders", order, "zoneMax")
+  zoneCenter: (zoneMin + zoneMax) / 2
+  zoneHalf: (zoneMax - zoneMin) / 2
+  limit: table.get("orders", order, "limit")
+  bump1: table.get("orders", order, "bump1")
+  bump2: table.get("orders", order, "bump2")
+  # ── 카트: 누르면 +3.2, 떼면 -4.8 m/s². 속도 경계(0, 5)에 닿으면 남은 시간은 경곗값 유지 ──
+  accel: math.select(held, 3.2, -4.8)
+  vBound: math.select(held, 5.0, 0.0)
+  tHit: math.min(dt, math.abs(vBound - v) / math.abs(accel))
+  xNext: x + v * tHit + 0.5 * accel * tHit * tHit + vBound * (dt - tHit)
+  vNext: math.select(tHit < dt, vBound, v + accel * dt)
+  # ── 푸딩: 감쇠 스프링 + 카트 가속도 + 턱 충격 ──
+  aEff: (vNext - v) / dt
+  kick: 5.4 * math.max(0, vNext - 2.25)
+  bumpKick: math.select(x < bump1 and bump1 <= xNext, kick, 0) + math.select(x < bump2 and bump2 <= xNext, kick, 0)
+  uNext: u + (-20 * q - 5.6 * u - 2.7 * aEff) * dt + bumpKick
+  qNext: q + uNext * dt
+  tNext: t + dt
+  stillNext: math.select(zoneMin <= xNext and xNext <= zoneMax and not held and vNext == 0, still + 1, 0)
+  # 판정 순서: 쏟음 → 지나침 → 배달 → 시간 초과
+  verdict: math.select(math.abs(qNext) >= 1, "spill", math.select(xNext > zoneMax, "overshoot", math.select(stillNext >= 27 and math.abs(qNext) <= 0.42, "deliver", math.select(tNext >= limit, "timeout", ""))))
+  # 점수: 100 + 정확도 최대 50 + 남은 시간 최대 50
+  centerErr: math.abs(xNext - zoneCenter)
+  gain: 100 + math.floor(50 * math.clamp01(1 - centerErr / zoneHalf)) + math.floor(50 * math.clamp01((limit - tNext) / limit))
+  # ── 화면용 ──
+  predict: x + v * v / 9.6  # 지금 떼면 멈출 위치
+  predictInZone: zoneMin <= predict and predict <= zoneMax
+  danger: math.abs(q) >= 0.75
+  timeLeft: math.max(0, limit - t)
+  lastOrder: order >= table.count("orders") - 1
+  failText: math.select(failReason == "spill", "철퍽! 푸딩이 쏟아졌다", math.select(failReason == "overshoot", "손님을 지나쳤다!", "시간 초과"))
+  resultTitle: math.select(stamps >= 4, "A1 점심시간 완주!", "A1 · " + (order + 1) + "번 주문 · " + failText)
+rules:
+  # ── 일시정지 ──
+  - when: input.pressed("Pause") and (state == "drive" or state == "ready")
+    do:
+      - var.compute: { name: paused, expr: not paused }
+  # ── 출발 ──
+  - when: active and state == "ready"
+    do:
+      - var.set: { name: state, value: drive }
+      - audio.play: { sound: sounds/start.sound.yaml }
+  # ── 주행 한 스텝 ──
+  - when: active
+    do:
+      - var.compute: { name: x, expr: xNext }
+      - var.compute: { name: v, expr: vNext }
+      - var.compute: { name: u, expr: uNext }
+      - var.compute: { name: q, expr: qNext }
+      - var.compute: { name: t, expr: tNext }
+      - var.compute: { name: still, expr: stillNext }
+      - var.compute: { name: activeTime, expr: activeTime + dt }
+  - when: active and bumpKick > 0
+    do:
+      - audio.play: { sound: sounds/wobble.sound.yaml }
+  - when: active and input.released("Drive") and v > 0.5
+    do:
+      - audio.play: { sound: sounds/brake.sound.yaml }
+  # ── 배달 성공 ──
+  - when: active and verdict == "deliver"
+    do:
+      - var.set: { name: state, value: stamp }
+      - var.set: { name: stateTime, value: 0 }
+      - var.add: { name: stamps, amount: 1 }
+      - var.compute: { name: lastGain, expr: gain }
+      - var.compute: { name: score, expr: score + gain }
+      - var.compute: { name: lastStop, expr: xNext }
+      - var.compute: { name: centerErrSum, expr: centerErrSum + centerErr }
+      - audio.play: { sound: sounds/stamp.sound.yaml }
+      - log.write:
+          event: gameplay.order.delivered
+          message: 배달 성공
+  # ── 실패 ──
+  - when: active and verdict != "" and verdict != "deliver"
+    do:
+      - var.set: { name: state, value: fail }
+      - var.set: { name: stateTime, value: 0 }
+      - var.compute: { name: failReason, expr: verdict }
+      - var.compute: { name: lastStop, expr: xNext }
+      - audio.play: { sound: sounds/splat.sound.yaml }
+      - log.write: { event: gameplay.order.failed, message: 배달 실패 }
+  # ── 연출 시간 ──
+  - when: state == "stamp" or state == "fail"
+    do:
+      - var.compute: { name: stateTime, expr: stateTime + dt }
+  # 도장 0.45초 뒤 다음 주문. 잡고 있던 버튼은 '새로 누르기' 전까지 출발시키지 않는다.
+  - when: state == "stamp" and stateTime >= 0.45 and not lastOrder
+    do:
+      - var.add: { name: order, amount: 1 }
+      - var.set: { name: state, value: ready }
+      - var.set: { name: x, value: 0 }
+      - var.set: { name: v, value: 0 }
+      - var.set: { name: q, value: 0 }
+      - var.set: { name: u, value: 0 }
+      - var.set: { name: t, value: 0 }
+      - var.set: { name: still, value: 0 }
+  - when: state == "stamp" and stateTime >= 0.45 and lastOrder
+    do:
+      - var.set: { name: state, value: result }
+  - when: state == "fail" and stateTime >= 1.2
+    do:
+      - var.set: { name: state, value: result }
+  # ── 다시 하기: 같은 코스 첫 주문 대기로 ──
+  - when: state == "result" and input.pressed("Retry")
+    do:
+      - var.set: { name: state, value: ready }
+      - var.set: { name: order, value: 0 }
+      - var.set: { name: x, value: 0 }
+      - var.set: { name: v, value: 0 }
+      - var.set: { name: q, value: 0 }
+      - var.set: { name: u, value: 0 }
+      - var.set: { name: t, value: 0 }
+      - var.set: { name: still, value: 0 }
+      - var.set: { name: stamps, value: 0 }
+      - var.set: { name: score, value: 0 }
+      - var.set: { name: activeTime, value: 0 }
+      - var.set: { name: centerErrSum, value: 0 }
+      - var.set: { name: failReason, value: "" }

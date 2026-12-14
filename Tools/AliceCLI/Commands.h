@@ -27,6 +27,7 @@ int RunCheck(const Args& args);      ///< 문서 검증 (스키마 + 동사 + �
 int RunFormat(const Args& args);     ///< 문서 정규화. diff 를 안정시킨다
 int RunConvert(const Args& args);    ///< YAML ↔ JSON
 int RunNew(const Args& args);        ///< 스키마에서 문서 뼈대 생성
+int RunPlay(const Args& args);       ///< 게임을 창 없이 굴려 판정·상태 확인
 
 int RunSchema(const Args& args);     ///< list / show / emit
 int RunVerbs(const Args& args);      ///< 동사 목록과 상세, 식 심볼

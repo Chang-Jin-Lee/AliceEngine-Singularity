@@ -1,6 +1,6 @@
 ---
 title: wait
-description: 다음 동작까지 기다린다
+description: "다음 동작까지 기다린다"
 verbId: wait
 generated: true
 ---

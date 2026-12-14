@@ -1,6 +1,6 @@
 ---
 title: log.write
-description: 구조화 로그를 남긴다
+description: "구조화 로그를 남긴다"
 verbId: log.write
 generated: true
 ---

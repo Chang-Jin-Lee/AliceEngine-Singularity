@@ -1,0 +1,6 @@
+#!/bin/sh
+# 개인 애셋이 커밋되는 것을 push 전에 막는다. CI 의 같은 검사는 이미 올라간 뒤라 늦다.
+# 켜기: git config core.hooksPath .githooks   (Scripts/build.ps1 이 처음 빌드 때 켜 준다)
+PY=python3
+command -v python3 >/dev/null 2>&1 || PY=python
+exec "$PY" "$(git rev-parse --show-toplevel)/Scripts/asset_guard.py" --staged
